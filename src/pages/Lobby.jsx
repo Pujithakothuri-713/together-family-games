@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import Button from '../components/Button.jsx'
 import Picture from '../components/Picture.jsx'
@@ -11,7 +11,9 @@ import lobbyArt from '../assets/illustrations/lobby.svg'
 
 export default function Lobby() {
   const navigate = useNavigate()
-  const { inRoom, isHost, room, nickname, leaveRoom } = useGame()
+  const { inRoom, isHost, room, nickname, refreshRoom, leaveRoom } = useGame()
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     document.title = 'Lobby — Together'
@@ -23,12 +25,24 @@ export default function Lobby() {
 
   const selected = getGameById(room.selectedGameId)
 
-  function startGame() {
+  function openGame() {
     if (!room.selectedGameId) {
       navigate('/games')
       return
     }
     navigate(`/play/${room.selectedGameId}`)
+  }
+
+  async function refresh() {
+    setError('')
+    setRefreshing(true)
+    try {
+      await refreshRoom()
+    } catch (err) {
+      setError(err.message || 'Could not retrieve room information.')
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   function leave() {
@@ -41,36 +55,52 @@ export default function Lobby() {
       <section className="lobby-layout">
         <div>
           <p className="kicker">{isHost ? 'You are hosting' : 'You joined'}</p>
-          <h1>The table is open.</h1>
+          <h1>{room.phase === 'LOBBY' ? 'The table is open.' : 'The game is underway.'}</h1>
           <RoomCode code={room.code} />
           <div className="status-row">
             <span>
               {room.players.length} {room.players.length === 1 ? 'player' : 'players'}
             </span>
-            <span>{selected ? `Game: ${selected.title}` : 'No game picked yet'}</span>
-            <span>Waiting for everyone to settle in</span>
+            {room.phase === 'LOBBY' ? (
+              <>
+                <span>Host: {room.hostName}</span>
+                <span>{selected ? `Game: ${selected.title}` : 'No game picked yet'}</span>
+              </>
+            ) : null}
+            {room.phase === 'SUBMIT' ? (
+              <span>{room.confessionCount} confessions submitted</span>
+            ) : null}
+            <span>Phase: {room.phase}</span>
           </div>
           <p className="note">
-            These players are sample seats on this device, plus {nickname}. Leaving or starting
-            does not reach other phones.
+            Room details come from the game server. Refresh to retrieve the latest player list.
           </p>
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
           <ul className="player-list">
             {room.players.map((player, index) => (
               <li key={player.id}>
                 <PlayerFigure index={index} />
                 <span className="player-name">{player.nickname}</span>
                 <span className="tag">
-                  {player.isYou ? 'You' : ''}
-                  {player.isYou && player.isHost ? ' · ' : ''}
-                  {player.isHost ? 'Host' : ''}
+                  {player.nickname.toLocaleLowerCase() === nickname.toLocaleLowerCase() ? 'You' : ''}
+                  {room.phase === 'LOBBY' &&
+                  player.nickname.toLocaleLowerCase() === room.hostName.toLocaleLowerCase()
+                    ? ' · Host'
+                    : ''}
+                  {room.phase === 'REVEAL' ? ` · ${player.score} points` : ''}
                 </span>
               </li>
             ))}
           </ul>
           <div className="form-actions lobby-actions">
             {isHost ? (
-              <Button onClick={startGame}>
-                {room.selectedGameId ? 'Start game' : 'Pick a game'}
+              <Button onClick={openGame}>
+                {room.selectedGameId ? 'Open selected game' : 'Pick a game'}
+              </Button>
+            ) : null}
+            {room.phase !== 'LOBBY' && room.phase ? (
+              <Button to="/play/guess-who-did-it" variant="ghost">
+                Open Guess Who Did It?
               </Button>
             ) : null}
             {selected ? (
@@ -78,6 +108,9 @@ export default function Lobby() {
                 Read the rules
               </Button>
             ) : null}
+            <Button onClick={refresh} disabled={refreshing} variant="ghost">
+              {refreshing ? 'Refreshing…' : 'Refresh room'}
+            </Button>
             <Button variant="teal" onClick={leave}>
               Leave room
             </Button>

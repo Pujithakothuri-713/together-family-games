@@ -9,7 +9,7 @@ import nicknameArt from '../assets/illustrations/nickname.svg'
 
 export default function CreateRoom() {
   const navigate = useNavigate()
-  const { createMockRoom } = useGame()
+  const { createRoom } = useGame()
   const [nickname, setNickname] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -23,7 +23,7 @@ export default function CreateRoom() {
     setError('')
     setLoading(true)
     try {
-      await createMockRoom(nickname)
+      await createRoom(nickname)
       navigate('/games')
     } catch (err) {
       setError(err.message || 'Could not create a room.')
@@ -39,8 +39,7 @@ export default function CreateRoom() {
           <p className="kicker">Create a room</p>
           <h1>What should we call you?</h1>
           <p className="lede">
-            You will host this table. The room code is made on this device for now — it is not a
-            live multiplayer room yet.
+            You will host this table. Share the room code with everyone you want to invite.
           </p>
           <form onSubmit={onSubmit} noValidate>
             <TextField

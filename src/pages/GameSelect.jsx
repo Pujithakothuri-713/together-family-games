@@ -45,8 +45,8 @@ export default function GameSelect() {
         <p className="kicker">Host</p>
         <h1>Pick a game for everyone!</h1>
         <p className="lede">
-          Four ways to spend the evening. Choosing one only opens its introduction — the rounds
-          themselves are not connected yet.
+          Guess Who Did It? is connected to the room backend. The other games are available to
+          preview, but their rounds are not connected yet.
         </p>
         <RoomCode code={room.code} />
       </div>

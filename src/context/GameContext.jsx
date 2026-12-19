@@ -1,51 +1,67 @@
 import { createContext, useContext, useMemo, useState } from 'react'
-import { buildDemoPlayers, generateMockRoomCode } from '../data/mockLobby.js'
-import { delay } from '../utils/delay.js'
+import {
+  createRoom as createRoomRequest,
+  getRoom as getRoomRequest,
+  joinRoom as joinRoomRequest,
+  revealAndScore as revealAndScoreRequest,
+  startGame as startGameRequest,
+  startVoting as startVotingRequest,
+  submitConfession as submitConfessionRequest,
+  submitGuesses as submitGuessesRequest,
+} from '../services/api.js'
 import { validateNickname, validateRoomCode } from '../utils/validation.js'
 
 const GameContext = createContext(null)
 
 const emptyRoom = {
   code: '',
+  hostName: '',
   players: [],
   selectedGameId: null,
-  isMock: true,
-  status: 'idle',
+  phase: null,
+  confessionCount: 0,
+  confessions: [],
+  guesses: null,
+  isMock: false,
+}
+
+function mapRoom(apiRoom, selectedGameId = null) {
+  return {
+    ...apiRoom,
+    code: apiRoom.roomCode,
+    selectedGameId,
+    isMock: false,
+    players: apiRoom.players.map((player) => ({
+      ...player,
+      id: player.name,
+      nickname: player.name,
+    })),
+  }
 }
 
 export function GameProvider({ children }) {
   const [nickname, setNickname] = useState('')
-  const [isHost, setIsHost] = useState(false)
   const [room, setRoom] = useState(emptyRoom)
 
   const inRoom = Boolean(room.code)
+  const isHost =
+    Boolean(room.hostName) &&
+    room.hostName.toLocaleLowerCase() === nickname.toLocaleLowerCase()
 
-  async function createMockRoom(rawNickname) {
+  async function createRoom(rawNickname) {
     const error = validateNickname(rawNickname)
     if (error) {
       throw new Error(error)
     }
 
-    // TEMPORARY MOCK: no AWS call. Creates local demo lobby state only.
-    await delay(700)
-
     const trimmed = rawNickname.trim()
-    const code = generateMockRoomCode()
-
+    const result = await createRoomRequest(trimmed)
     setNickname(trimmed)
-    setIsHost(true)
-    setRoom({
-      code,
-      players: buildDemoPlayers(trimmed, true),
-      selectedGameId: null,
-      isMock: true,
-      status: 'waiting',
-    })
-
-    return { code }
+    setRoom(mapRoom(result.room))
+    return { code: result.roomCode }
   }
 
-  async function joinMockRoom(rawCode, rawNickname) {
+  async function joinRoom(rawCode, rawNickname) {
     const nicknameError = validateNickname(rawNickname)
     if (nicknameError) {
       throw new Error(nicknameError)
@@ -56,23 +72,21 @@ export function GameProvider({ children }) {
       throw new Error(codeError)
     }
 
-    // TEMPORARY MOCK: any well-formed code is accepted. Nothing is joined on a server.
-    await delay(700)
-
-    const trimmed = rawNickname.trim()
+    const trimmedNickname = rawNickname.trim()
     const code = rawCode.trim().toUpperCase()
+    const result = await joinRoomRequest(code, trimmedNickname)
+    setNickname(trimmedNickname)
+    setRoom(mapRoom(result.room))
+    return { code: result.room.roomCode }
+  }
 
-    setNickname(trimmed)
-    setIsHost(false)
-    setRoom({
-      code,
-      players: buildDemoPlayers(trimmed, false),
-      selectedGameId: null,
-      isMock: true,
-      status: 'waiting',
-    })
+  async function refreshRoom() {
+    if (!room.code) {
+      throw new Error('Join a room before refreshing its details.')
+    }
 
-    return { code }
+    const result = await getRoomRequest(room.code)
+    setRoom(mapRoom(result.room, room.selectedGameId))
   }
 
   function selectGame(gameId) {
@@ -80,8 +94,33 @@ export function GameProvider({ children }) {
     setRoom((current) => ({ ...current, selectedGameId: gameId }))
   }
 
+  async function startGame() {
+    const result = await startGameRequest(room.code)
+    setRoom(mapRoom(result.room, room.selectedGameId))
+  }
+
+  async function submitConfession(text) {
+    const result = await submitConfessionRequest(room.code, nickname, text)
+    setRoom(mapRoom(result.room, room.selectedGameId))
+  }
+
+  async function startVoting() {
+    const result = await startVotingRequest(room.code)
+    setRoom(mapRoom(result.room, room.selectedGameId))
+  }
+
+  async function submitGuesses(guesses) {
+    const result = await submitGuessesRequest(room.code, nickname, guesses)
+    setRoom(mapRoom(result.room, room.selectedGameId))
+  }
+
+  async function revealAndScore() {
+    const result = await revealAndScoreRequest(room.code)
+    setRoom(mapRoom(result.room, room.selectedGameId))
+  }
+
   function leaveRoom() {
-    setIsHost(false)
+    setNickname('')
     setRoom(emptyRoom)
   }
 
@@ -91,9 +130,15 @@ export function GameProvider({ children }) {
       isHost,
       room,
       inRoom,
-      createMockRoom,
-      joinMockRoom,
+      createRoom,
+      joinRoom,
+      refreshRoom,
       selectGame,
+      startGame,
+      submitConfession,
+      startVoting,
+      submitGuesses,
+      revealAndScore,
       leaveRoom,
     }),
     [nickname, isHost, room, inRoom],

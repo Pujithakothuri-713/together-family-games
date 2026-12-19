@@ -10,7 +10,7 @@ import joinArt from '../assets/illustrations/join.svg'
 
 export default function JoinRoom() {
   const navigate = useNavigate()
-  const { joinMockRoom } = useGame()
+  const { joinRoom } = useGame()
   const [code, setCode] = useState('')
   const [nickname, setNickname] = useState('')
   const [errors, setErrors] = useState({ code: '', nickname: '' })
@@ -35,7 +35,7 @@ export default function JoinRoom() {
 
     setLoading(true)
     try {
-      await joinMockRoom(code, nickname)
+      await joinRoom(code, nickname)
       navigate('/lobby')
     } catch (err) {
       setFormError(err.message || 'Could not join that room.')
@@ -51,8 +51,7 @@ export default function JoinRoom() {
           <p className="kicker">Join a room</p>
           <h1>Take the empty chair.</h1>
           <p className="lede">
-            Enter the code from your host and the name you want at the table. Any well-formed code
-            is accepted in this demo. Nothing is joined on a server.
+            Enter the code from your host and the name you want at the table.
           </p>
           <form onSubmit={onSubmit} noValidate>
             <TextField
