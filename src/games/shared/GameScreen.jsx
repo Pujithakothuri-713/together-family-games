@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import Button from '../../components/Button.jsx'
@@ -6,36 +6,75 @@ import Picture from '../../components/Picture.jsx'
 import Shell from '../../components/Shell.jsx'
 import { getGameById } from '../../data/games.js'
 import { useGame } from '../../hooks/useGame.js'
+import { serverNow } from '../../services/api.js'
 
 const SUPPORTED_GAME_ID = 'guess-who-did-it'
+/** Backend phases in which a Guess Who Did It? round is in progress (LOBBY is not one). */
+const ROUND_PHASES = new Set(['SUBMIT', 'VOTE', 'REVEAL'])
+
+function formatTimeLeft(ms) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = String(totalSeconds % 60).padStart(2, '0')
+  return `${minutes}:${seconds}`
+}
 
 export default function GameScreen({ gameId, art }) {
   const game = getGameById(gameId)
   const {
     isHost,
+    playerId,
     room,
+    myConfession,
+    syncError,
     startGame,
     submitConfession,
     startVoting,
     submitGuesses,
     revealAndScore,
+    resetRoom,
   } = useGame()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [confessionText, setConfessionText] = useState('')
   const [guesses, setGuesses] = useState({})
-  const [hasSubmittedConfession, setHasSubmittedConfession] = useState(false)
-  const [hasSubmittedGuesses, setHasSubmittedGuesses] = useState(false)
+  const [now, setNow] = useState(() => serverNow())
+  const autoRevealedRound = useRef(null)
   const supported = gameId === SUPPORTED_GAME_ID
   const backTo = isHost ? '/games' : '/lobby'
+
+  // Derived from saved/server state, so they survive a page reload.
+  const hasSubmittedConfession = room.myConfessionSubmitted || Boolean(myConfession)
+  const hasSubmittedGuesses = Object.keys(room.myGuesses ?? {}).length > 0
+  const votingClosed =
+    room.phase === 'VOTE' && room.voteEndsAt !== null && now >= room.voteEndsAt
 
   useEffect(() => {
     document.title = `${game?.title ?? 'Game'} — Together`
   }, [game])
 
+  // Tick once a second during voting for the countdown.
+  useEffect(() => {
+    if (room.phase !== 'VOTE') return undefined
+    const id = window.setInterval(() => setNow(serverNow()), 1000)
+    return () => window.clearInterval(id)
+  }, [room.phase])
+
+  // When the voting timer runs out, the host's app reveals the results (once per round).
+  useEffect(() => {
+    if (!supported || !isHost || !votingClosed || autoRevealedRound.current === room.round) return
+    autoRevealedRound.current = room.round
+    revealAndScore().catch((err) => setError(err.message || 'Could not reveal the results.'))
+  }, [supported, isHost, votingClosed, room.round, revealAndScore])
+
   if (!game) {
     return null
   }
+
+  const nameOf = (id) => room.players.find((player) => player.playerId === id)?.name ?? 'someone'
+  const isMine = (confession) =>
+    confession.isMine || (myConfession !== null && confession.text === myConfession.text)
+  const otherPlayers = room.players.filter((player) => player.playerId !== playerId)
 
   async function runAction(action) {
     setError('')
@@ -60,15 +99,17 @@ export default function GameScreen({ gameId, art }) {
     await runAction(async () => {
       await submitConfession(text)
       setConfessionText('')
-      setHasSubmittedConfession(true)
     })
   }
 
   async function onSubmitGuesses(event) {
     event.preventDefault()
-    const selectedGuesses = Object.fromEntries(
-      Object.entries(guesses).filter(([, playerName]) => playerName),
-    )
+    // Only send guesses for confessions in this round that are not the player's own.
+    const selectedGuesses = {}
+    for (const confession of room.confessions) {
+      const guessedId = guesses[confession.id]
+      if (guessedId && !isMine(confession)) selectedGuesses[confession.id] = guessedId
+    }
     if (Object.keys(selectedGuesses).length === 0) {
       setError('Choose a player for at least one confession.')
       return
@@ -77,11 +118,18 @@ export default function GameScreen({ gameId, art }) {
     await runAction(async () => {
       await submitGuesses(selectedGuesses)
       setGuesses({})
-      setHasSubmittedGuesses(true)
     })
   }
 
-  const isGuessGame = supported && room.phase
+  async function onPlayAgain() {
+    await runAction(async () => {
+      await resetRoom()
+      setGuesses({})
+    })
+  }
+
+  // True only once a round is running. In LOBBY the rules and the start/waiting panel show instead.
+  const isGuessGame = supported && ROUND_PHASES.has(room.phase)
 
   return (
     <Shell>
@@ -176,32 +224,43 @@ export default function GameScreen({ gameId, art }) {
           {isGuessGame && room.phase === 'VOTE' ? (
             <section className="ready-panel">
               <p className="lede">Read each story and choose who you think wrote it.</p>
+              {room.voteEndsAt !== null ? (
+                <p className="note" role="timer">
+                  {votingClosed
+                    ? 'Voting has closed.'
+                    : `Time left: ${formatTimeLeft(room.voteEndsAt - now)}`}
+                </p>
+              ) : null}
               {hasSubmittedGuesses ? (
                 <p role="status">Your guesses were submitted. Waiting for the reveal.</p>
-              ) : (
+              ) : votingClosed ? null : (
                 <form onSubmit={onSubmitGuesses}>
-                  {room.confessions.map((confession) => (
+                  {room.confessions.map((confession, index) => (
                     <div className="field" key={confession.id}>
                       <label htmlFor={`guess-${confession.id}`}>
-                        Confession {confession.id}: {confession.text}
+                        Confession {index + 1}: {confession.text}
                       </label>
-                      <select
-                        id={`guess-${confession.id}`}
-                        value={guesses[confession.id] ?? ''}
-                        onChange={(event) =>
-                          setGuesses((current) => ({
-                            ...current,
-                            [confession.id]: event.target.value,
-                          }))
-                        }
-                      >
-                        <option value="">Choose a player</option>
-                        {room.players.map((player) => (
-                          <option key={player.name} value={player.name}>
-                            {player.name}
-                          </option>
-                        ))}
-                      </select>
+                      {isMine(confession) ? (
+                        <p className="note">This one is yours.</p>
+                      ) : (
+                        <select
+                          id={`guess-${confession.id}`}
+                          value={guesses[confession.id] ?? ''}
+                          onChange={(event) =>
+                            setGuesses((current) => ({
+                              ...current,
+                              [confession.id]: event.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Choose a player</option>
+                          {otherPlayers.map((player) => (
+                            <option key={player.playerId} value={player.playerId}>
+                              {player.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   ))}
                   <div className="form-actions">
@@ -227,11 +286,12 @@ export default function GameScreen({ gameId, art }) {
               {room.confessions.map((confession) => (
                 <article className="ready-panel" key={confession.id}>
                   <p>{confession.text}</p>
-                  <p><strong>Written by:</strong> {confession.author}</p>
+                  <p><strong>Written by:</strong> {confession.author || nameOf(confession.authorId)}</p>
                   <ul>
-                    {Object.entries(room.guesses ?? {}).map(([playerName, playerGuesses]) => (
-                      <li key={playerName}>
-                        {playerName} guessed {playerGuesses[confession.id] ?? 'no one'}
+                    {Object.entries(room.guesses ?? {}).map(([voterId, voterGuesses]) => (
+                      <li key={voterId}>
+                        {nameOf(voterId)} guessed{' '}
+                        {voterGuesses[confession.id] ? nameOf(voterGuesses[confession.id]) : 'no one'}
                       </li>
                     ))}
                   </ul>
@@ -240,15 +300,23 @@ export default function GameScreen({ gameId, art }) {
               <h2>Scores</h2>
               <ul>
                 {room.players.map((player) => (
-                  <li key={player.name}>
+                  <li key={player.playerId}>
                     {player.name}: {player.score} points
                   </li>
                 ))}
               </ul>
+              {isHost ? (
+                <div className="form-actions">
+                  <Button onClick={onPlayAgain} disabled={loading}>
+                    {loading ? 'Resetting…' : 'Play again'}
+                  </Button>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
           {error ? <p className="form-error" role="alert">{error}</p> : null}
+          {syncError ? <p className="note" role="status">{syncError}</p> : null}
         </div>
         <Picture src={art} alt={game.alt} />
       </section>

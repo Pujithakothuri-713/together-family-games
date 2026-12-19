@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import Button from '../components/Button.jsx'
 import Picture from '../components/Picture.jsx'
@@ -9,15 +9,34 @@ import { getGameById } from '../data/games.js'
 import { useGame } from '../hooks/useGame.js'
 import lobbyArt from '../assets/illustrations/lobby.svg'
 
+/** The only game the backend supports so far; the room does not record which game was picked. */
+const BACKEND_GAME_ID = 'guess-who-did-it'
+
 export default function Lobby() {
   const navigate = useNavigate()
-  const { inRoom, isHost, room, nickname, refreshRoom, leaveRoom } = useGame()
+  const { inRoom, restoring, isHost, room, nickname, syncError, refreshRoom, leaveRoom } =
+    useGame()
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const previousPhase = useRef(room.phase)
 
   useEffect(() => {
     document.title = 'Lobby — Together'
   }, [])
+
+  // When polling shows the host has started the round, take everyone to the game screen.
+  // Only the LOBBY → round transition redirects, so returning to the lobby mid-game still works.
+  useEffect(() => {
+    const before = previousPhase.current
+    previousPhase.current = room.phase
+    if (before === 'LOBBY' && room.phase && room.phase !== 'LOBBY') {
+      navigate(`/play/${BACKEND_GAME_ID}`)
+    }
+  }, [room.phase, navigate])
+
+  if (restoring) {
+    return null
+  }
 
   if (!inRoom) {
     return <Navigate to="/choose" replace />
@@ -73,9 +92,10 @@ export default function Lobby() {
             <span>Phase: {room.phase}</span>
           </div>
           <p className="note">
-            Room details come from the game server. Refresh to retrieve the latest player list.
+            Room details update automatically from the game server.
           </p>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
+          {syncError ? <p className="note" role="status">{syncError}</p> : null}
           <ul className="player-list">
             {room.players.map((player, index) => (
               <li key={player.id}>
@@ -99,7 +119,7 @@ export default function Lobby() {
               </Button>
             ) : null}
             {room.phase !== 'LOBBY' && room.phase ? (
-              <Button to="/play/guess-who-did-it" variant="ghost">
+              <Button to={`/play/${BACKEND_GAME_ID}`} variant="ghost">
                 Open Guess Who Did It?
               </Button>
             ) : null}

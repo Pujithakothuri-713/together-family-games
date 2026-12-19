@@ -5,9 +5,14 @@ import { getGameById } from '../data/games.js'
 
 export default function GamePlay() {
   const { gameId } = useParams()
-  const { inRoom } = useGame()
+  const { inRoom, restoring } = useGame()
   const game = getGameById(gameId)
   const Screen = GAME_SCREENS[gameId]
+
+  // After a reload, wait for the saved seat to load before deciding to redirect.
+  if (restoring) {
+    return null
+  }
 
   if (!inRoom) {
     return <Navigate to="/choose" replace />

@@ -20,11 +20,15 @@ const ART = {
 
 export default function GameSelect() {
   const navigate = useNavigate()
-  const { inRoom, isHost, room, selectGame } = useGame()
+  const { inRoom, restoring, isHost, room, selectGame } = useGame()
 
   useEffect(() => {
     document.title = 'Pick a game — Together'
   }, [])
+
+  if (restoring) {
+    return null
+  }
 
   if (!inRoom) {
     return <Navigate to="/create" replace />
