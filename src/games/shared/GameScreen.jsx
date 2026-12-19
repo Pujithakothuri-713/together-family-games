@@ -40,7 +40,8 @@ export default function GameScreen({ gameId, art }) {
   const [guesses, setGuesses] = useState({})
   const [now, setNow] = useState(() => serverNow())
   const autoRevealedRound = useRef(null)
-  const supported = gameId === SUPPORTED_GAME_ID
+  // Playable only when the room is actually set up for Guess Who Did It?.
+  const supported = gameId === SUPPORTED_GAME_ID && room.gameType === 'GUESS_WHO'
   const backTo = isHost ? '/games' : '/lobby'
 
   // Derived from saved/server state, so they survive a page reload.
@@ -172,7 +173,11 @@ export default function GameScreen({ gameId, art }) {
                 )
               ) : (
                 <div className="ready-panel" role="status">
-                  <p>This game is not connected to the backend yet.</p>
+                  <p>
+                    {gameId === SUPPORTED_GAME_ID
+                      ? 'This room is set up for a different game. The host can switch games between rounds.'
+                      : 'This game is not connected to the backend yet.'}
+                  </p>
                   <Button to="/lobby" variant="ghost">
                     Open lobby
                   </Button>

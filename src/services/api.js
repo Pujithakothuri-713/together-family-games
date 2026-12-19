@@ -1,5 +1,6 @@
 const API_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
-const PHASES = new Set(['LOBBY', 'SUBMIT', 'VOTE', 'REVEAL'])
+// SUBMIT/VOTE: Guess Who Did It?  QUESTIONS/ANSWER: Who Knows Me Better?  CLUE/VOTE: Imposter
+const PHASES = new Set(['LOBBY', 'SUBMIT', 'VOTE', 'QUESTIONS', 'ANSWER', 'CLUE', 'REVEAL'])
 /** Extra attempts when the backend reports a concurrent write (409 CONFLICT_RETRY). */
 const CONFLICT_RETRIES = 2
 
@@ -26,6 +27,34 @@ function stringMap(value) {
     if (typeof entry === 'string') result[key] = entry
   }
   return result
+}
+
+/** Copy a { key: number } map, keeping only whole-number values (Who Knows Me Better? answers). */
+function indexMap(value) {
+  const result = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result
+  for (const [key, entry] of Object.entries(value)) {
+    if (Number.isInteger(entry)) result[key] = entry
+  }
+  return result
+}
+
+/** Who Knows Me Better? questions (backend field `prompt` → `text`). correctIndex only in REVEAL. */
+function sanitizeQuestions(value, isReveal) {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((q) => q && typeof q.id === 'string' && typeof q.prompt === 'string' && Array.isArray(q.options))
+    .map((q) => ({
+      id: q.id,
+      text: q.prompt,
+      options: q.options.filter((option) => typeof option === 'string'),
+      ...(isReveal && Number.isInteger(q.correctIndex) ? { correctIndex: q.correctIndex } : {}),
+    }))
+}
+
+/** A list of strings (e.g. player IDs). */
+function stringList(value) {
+  return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
 }
 
 /**
@@ -70,6 +99,39 @@ function sanitizeRoom(value) {
     myGuesses: stringMap(room.myGuesses),
     confessions: [],
     guesses: null,
+    // Who Knows Me Better?
+    spotlightId: typeof room.spotlightPlayerId === 'string' ? room.spotlightPlayerId : null,
+    questions: sanitizeQuestions(room.questions, isReveal),
+    myAnswers: indexMap(room.myAnswers),
+    answeredPlayerIds: Array.isArray(room.answeredPlayerIds)
+      ? room.answeredPlayerIds.filter((id) => typeof id === 'string')
+      : [],
+    answers: null,
+  }
+
+  // Imposter: only the caller's own role/word before REVEAL; the rest only in REVEAL.
+  safeRoom.myRole = room.myRole === 'IMPOSTER' || room.myRole === 'CIVILIAN' ? room.myRole : null
+  safeRoom.myWord = typeof room.myWord === 'string' ? room.myWord : null
+  safeRoom.clues = Array.isArray(room.clues)
+    ? room.clues
+        .filter((c) => c && typeof c.playerId === 'string' && typeof c.text === 'string')
+        .map((c) => ({ playerId: c.playerId, name: typeof c.name === 'string' ? c.name : '', text: c.text }))
+    : []
+  safeRoom.submittedCluePlayerIds = stringList(room.submittedCluePlayerIds)
+  safeRoom.votedPlayerIds = stringList(room.votedPlayerIds)
+  safeRoom.myImposterVote = typeof room.myImposterVote === 'string' ? room.myImposterVote : null
+  safeRoom.imposterId = isReveal && typeof room.imposterId === 'string' ? room.imposterId : null
+  safeRoom.secretWord = isReveal && typeof room.secretWord === 'string' ? room.secretWord : null
+  safeRoom.accusedPlayerId =
+    isReveal && typeof room.accusedPlayerId === 'string' ? room.accusedPlayerId : null
+  safeRoom.imposterCaught = isReveal && typeof room.imposterCaught === 'boolean' ? room.imposterCaught : null
+  safeRoom.imposterVotes = isReveal ? stringMap(room.imposterVotes) : {}
+
+  if (isReveal && room.answers && typeof room.answers === 'object') {
+    safeRoom.answers = {}
+    for (const [playerId, playerAnswers] of Object.entries(room.answers)) {
+      safeRoom.answers[playerId] = indexMap(playerAnswers)
+    }
   }
 
   if (showConfessions && Array.isArray(room.confessions)) {
@@ -197,6 +259,26 @@ export function startGame(roomCode, playerToken) {
   return postRoomAction('startGame', { roomCode, playerToken })
 }
 
+/** Who Knows Me Better?: host picks the spotlight (LOBBY). Also sets the room to KNOWS_ME. */
+export function setSpotlight(roomCode, playerToken, spotlightPlayerId) {
+  return postRoomAction('setSpotlight', { roomCode, playerToken, spotlightPlayerId })
+}
+
+/** Who Knows Me Better?: host moves LOBBY → QUESTIONS. */
+export function startQuestions(roomCode, playerToken, spotlightPlayerId) {
+  return postRoomAction('startQuestions', { roomCode, playerToken, spotlightPlayerId })
+}
+
+/** Who Knows Me Better?: `questions` is [{ prompt, options: [..2–6], correctIndex }]. */
+export function submitQuestions(roomCode, playerToken, questions) {
+  return postRoomAction('submitQuestions', { roomCode, playerToken, questions })
+}
+
+/** Who Knows Me Better?: `answers` maps questionId → chosen option index. */
+export function submitAnswers(roomCode, playerToken, answers) {
+  return postRoomAction('submitAnswers', { roomCode, playerToken, answers })
+}
+
 export function submitConfession(roomCode, playerToken, text) {
   return postRoomAction('submitConfession', { roomCode, playerToken, text })
 }
@@ -208,6 +290,36 @@ export function startVoting(roomCode, playerToken) {
 /** `guesses` maps confessionId → guessed playerId. */
 export function submitGuesses(roomCode, playerToken, guesses) {
   return postRoomAction('submitGuesses', { roomCode, playerToken, guesses })
+}
+
+/** Who Knows Me Better?: host moves ANSWER → REVEAL and scores (10 per correct answer). */
+export function revealKnowsMe(roomCode, playerToken) {
+  return postRoomAction('revealKnowsMe', { roomCode, playerToken })
+}
+
+/** Imposter: host moves LOBBY → CLUE (needs at least 3 players). */
+export function startImposter(roomCode, playerToken) {
+  return postRoomAction('startImposter', { roomCode, playerToken })
+}
+
+/** Imposter: one short clue per player during CLUE. */
+export function submitClue(roomCode, playerToken, text) {
+  return postRoomAction('submitClue', { roomCode, playerToken, text })
+}
+
+/** Imposter: host moves CLUE → VOTE. */
+export function startImposterVote(roomCode, playerToken) {
+  return postRoomAction('startImposterVote', { roomCode, playerToken })
+}
+
+/** Imposter: one vote per player during VOTE (not for yourself). */
+export function submitImposterVote(roomCode, playerToken, targetPlayerId) {
+  return postRoomAction('submitImposterVote', { roomCode, playerToken, targetPlayerId })
+}
+
+/** Imposter: host moves VOTE → REVEAL and scores. */
+export function revealImposter(roomCode, playerToken) {
+  return postRoomAction('revealImposter', { roomCode, playerToken })
 }
 
 export function revealAndScore(roomCode, playerToken) {

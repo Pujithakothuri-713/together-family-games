@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import Button from '../components/Button.jsx'
 import Picture from '../components/Picture.jsx'
@@ -21,6 +21,8 @@ const ART = {
 export default function GameSelect() {
   const navigate = useNavigate()
   const { inRoom, restoring, isHost, room, selectGame } = useGame()
+  const [pending, setPending] = useState(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     document.title = 'Pick a game — Together'
@@ -38,9 +40,18 @@ export default function GameSelect() {
     return <Navigate to="/lobby" replace />
   }
 
-  function choose(gameId) {
-    selectGame(gameId)
-    navigate(`/play/${gameId}`)
+  async function choose(gameId) {
+    setError('')
+    setPending(gameId)
+    try {
+      // Tells the backend which game the room is playing, so every player follows it.
+      await selectGame(gameId)
+      navigate(`/play/${gameId}`)
+    } catch (err) {
+      setError(err.message || 'Could not select that game.')
+    } finally {
+      setPending(null)
+    }
   }
 
   return (
@@ -49,10 +60,11 @@ export default function GameSelect() {
         <p className="kicker">Host</p>
         <h1>Pick a game for everyone!</h1>
         <p className="lede">
-          Guess Who Did It? is connected to the room backend. The other games are available to
-          preview, but their rounds are not connected yet.
+          Guess Who Did It?, Who Knows Me Better? and Imposter are ready to play. Who Is That? is
+          available to preview, but its rounds are not connected yet.
         </p>
         <RoomCode code={room.code} />
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
       </div>
       {GAMES.map((game, index) => (
         <article className={index % 2 ? 'spread spread-flip' : 'spread'} key={game.id}>
@@ -61,7 +73,9 @@ export default function GameSelect() {
             <p className="kicker">0{index + 1}</p>
             <h2>{game.title}</h2>
             <p>{game.description}</p>
-            <Button onClick={() => choose(game.id)}>Select</Button>
+            <Button onClick={() => choose(game.id)} disabled={pending !== null}>
+              {pending === game.id ? 'Selecting…' : 'Select'}
+            </Button>
           </div>
         </article>
       ))}

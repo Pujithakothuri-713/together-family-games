@@ -5,11 +5,22 @@ import {
   joinRoom as joinRoomRequest,
   resetRoom as resetRoomRequest,
   revealAndScore as revealAndScoreRequest,
+  revealImposter as revealImposterRequest,
+  revealKnowsMe as revealKnowsMeRequest,
+  setSpotlight as setSpotlightRequest,
   startGame as startGameRequest,
+  startImposter as startImposterRequest,
+  startImposterVote as startImposterVoteRequest,
+  startQuestions as startQuestionsRequest,
   startVoting as startVotingRequest,
+  submitAnswers as submitAnswersRequest,
+  submitClue as submitClueRequest,
+  submitImposterVote as submitImposterVoteRequest,
   submitConfession as submitConfessionRequest,
   submitGuesses as submitGuessesRequest,
+  submitQuestions as submitQuestionsRequest,
 } from '../services/api.js'
+import { getGameById, getGameByType } from '../data/games.js'
 import { validateNickname, validateRoomCode } from '../utils/validation.js'
 
 const GameContext = createContext(null)
@@ -34,6 +45,22 @@ const emptyRoom = {
   confessions: [],
   myGuesses: {},
   guesses: null,
+  spotlightId: null,
+  questions: [],
+  myAnswers: {},
+  answeredPlayerIds: [],
+  answers: null,
+  myRole: null,
+  myWord: null,
+  clues: [],
+  submittedCluePlayerIds: [],
+  votedPlayerIds: [],
+  myImposterVote: null,
+  imposterId: null,
+  secretWord: null,
+  accusedPlayerId: null,
+  imposterCaught: null,
+  imposterVotes: {},
   isMock: false,
 }
 
@@ -55,11 +82,12 @@ function loadSession() {
   return null
 }
 
-function mapRoom(apiRoom, selectedGameId = null) {
+function mapRoom(apiRoom) {
   return {
     ...apiRoom,
     code: apiRoom.roomCode,
-    selectedGameId,
+    // The game the room is set up for, as stored on the backend, so every player sees the same one.
+    selectedGameId: getGameByType(apiRoom.gameType)?.id ?? null,
     isMock: false,
     players: apiRoom.players.map((player) => ({
       ...player,
@@ -118,11 +146,11 @@ export function GameProvider({ children }) {
     setRoom(emptyRoom)
   }
 
-  /* Apply a room returned by an API call, keeping the host's local game choice. */
+  /* Apply a room returned by an API call. */
   function applyRoom(apiRoom) {
     actionVersion.current += 1
     setRoom((current) => {
-      const next = mapRoom(apiRoom, current.selectedGameId)
+      const next = mapRoom(apiRoom)
       return isSameRoom(current, next) ? current : next
     })
   }
@@ -179,7 +207,7 @@ export function GameProvider({ children }) {
         setRoom((current) => {
           // Ignore the response if the player switched rooms meanwhile.
           if (current.code && current.code !== sessionRoomCode) return current
-          const next = mapRoom(result.room, current.selectedGameId)
+          const next = mapRoom(result.room)
           // Returning the same object tells React nothing changed, so nothing re-renders.
           return isSameRoom(current, next) ? current : next
         })
@@ -269,13 +297,36 @@ export function GameProvider({ children }) {
     await runRoomAction(() => getRoomRequest(room.code, playerToken))
   }
 
-  function selectGame(gameId) {
+  /*
+   * Host picks a game. For games the backend supports, switch the room's gameType with resetRoom
+   * (allowed between rounds: in LOBBY or after REVEAL). Preview-only games change nothing.
+   */
+  async function selectGame(gameId) {
     if (!isHost) return
-    setRoom((current) => ({ ...current, selectedGameId: gameId }))
+    const gameType = getGameById(gameId)?.gameType
+    if (!gameType) return
+    const betweenRounds = room.phase === 'LOBBY' || room.phase === 'REVEAL'
+    if (!betweenRounds) return
+    if (room.phase === 'LOBBY' && room.gameType === gameType) return
+    await runRoomAction(() => resetRoomRequest(room.code, playerToken, gameType))
   }
 
   async function startGame() {
     await runRoomAction(() => startGameRequest(room.code, playerToken))
+  }
+
+  /** Who Knows Me Better?: host picks the spotlight player in the lobby. */
+  async function setSpotlight(spotlightPlayerId) {
+    await runRoomAction(() => setSpotlightRequest(room.code, playerToken, spotlightPlayerId))
+  }
+
+  /** Who Knows Me Better?: host starts the QUESTIONS phase. */
+  async function startQuestions(spotlightPlayerId) {
+    await runRoomAction(() => startQuestionsRequest(room.code, playerToken, spotlightPlayerId))
+  }
+
+  async function revealKnowsMe() {
+    await runRoomAction(() => revealKnowsMeRequest(room.code, playerToken))
   }
 
   async function submitConfession(text) {
@@ -297,6 +348,36 @@ export function GameProvider({ children }) {
   /** `guesses` maps confessionId → guessed playerId. */
   async function submitGuesses(guesses) {
     await runRoomAction(() => submitGuessesRequest(room.code, playerToken, guesses))
+  }
+
+  /** Who Knows Me Better?: spotlight submits [{ prompt, options, correctIndex }]. */
+  async function submitQuestions(questions) {
+    await runRoomAction(() => submitQuestionsRequest(room.code, playerToken, questions))
+  }
+
+  /** Who Knows Me Better?: `answers` maps questionId → option index. */
+  async function submitAnswers(answers) {
+    await runRoomAction(() => submitAnswersRequest(room.code, playerToken, answers))
+  }
+
+  async function startImposter() {
+    await runRoomAction(() => startImposterRequest(room.code, playerToken))
+  }
+
+  async function submitClue(text) {
+    await runRoomAction(() => submitClueRequest(room.code, playerToken, text))
+  }
+
+  async function startImposterVote() {
+    await runRoomAction(() => startImposterVoteRequest(room.code, playerToken))
+  }
+
+  async function submitImposterVote(targetPlayerId) {
+    await runRoomAction(() => submitImposterVoteRequest(room.code, playerToken, targetPlayerId))
+  }
+
+  async function revealImposter() {
+    await runRoomAction(() => revealImposterRequest(room.code, playerToken))
   }
 
   async function revealAndScore() {
@@ -329,6 +410,16 @@ export function GameProvider({ children }) {
       submitConfession,
       startVoting,
       submitGuesses,
+      setSpotlight,
+      startQuestions,
+      submitQuestions,
+      submitAnswers,
+      revealKnowsMe,
+      startImposter,
+      submitClue,
+      startImposterVote,
+      submitImposterVote,
+      revealImposter,
       revealAndScore,
       resetRoom,
       leaveRoom,

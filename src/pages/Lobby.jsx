@@ -9,9 +9,6 @@ import { getGameById } from '../data/games.js'
 import { useGame } from '../hooks/useGame.js'
 import lobbyArt from '../assets/illustrations/lobby.svg'
 
-/** The only game the backend supports so far; the room does not record which game was picked. */
-const BACKEND_GAME_ID = 'guess-who-did-it'
-
 export default function Lobby() {
   const navigate = useNavigate()
   const { inRoom, restoring, isHost, room, nickname, syncError, refreshRoom, leaveRoom } =
@@ -30,9 +27,9 @@ export default function Lobby() {
     const before = previousPhase.current
     previousPhase.current = room.phase
     if (before === 'LOBBY' && room.phase && room.phase !== 'LOBBY') {
-      navigate(`/play/${BACKEND_GAME_ID}`)
+      navigate(`/play/${room.selectedGameId ?? 'guess-who-did-it'}`)
     }
-  }, [room.phase, navigate])
+  }, [room.phase, room.selectedGameId, navigate])
 
   if (restoring) {
     return null
@@ -118,9 +115,9 @@ export default function Lobby() {
                 {room.selectedGameId ? 'Open selected game' : 'Pick a game'}
               </Button>
             ) : null}
-            {room.phase !== 'LOBBY' && room.phase ? (
-              <Button to={`/play/${BACKEND_GAME_ID}`} variant="ghost">
-                Open Guess Who Did It?
+            {room.phase !== 'LOBBY' && room.phase && selected ? (
+              <Button to={`/play/${selected.id}`} variant="ghost">
+                Open {selected.title}
               </Button>
             ) : null}
             {selected ? (

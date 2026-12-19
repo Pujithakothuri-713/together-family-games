@@ -1,10 +1,11 @@
 /**
- * Presentation catalogue for the four family games.
- * Round logic is not implemented. Each game folder owns its screen.
+ * Presentation catalogue for the four family games. Each game folder owns its screen.
+ * `gameType` is the backend's room.gameType; null means the game is a preview only.
  */
 export const GAMES = [
   {
     id: 'guess-who-did-it',
+    gameType: 'GUESS_WHO',
     title: 'Guess Who Did It?',
     description:
       'Everyone anonymously submits a surprising personal truth. The others talk it over and guess who wrote each one.',
@@ -18,6 +19,7 @@ export const GAMES = [
   },
   {
     id: 'who-knows-me-better',
+    gameType: 'KNOWS_ME',
     title: 'Who Knows Me Better?',
     description:
       'One family member prepares questions about themselves. Everyone else competes to see who knows that person best.',
@@ -25,12 +27,13 @@ export const GAMES = [
     alt: 'A stack of question cards beside a speech bubble',
     steps: [
       'Choose one person to be in the spotlight.',
-      'They write a few questions only they should know.',
-      'Everyone else answers. The closest score wins the round.',
+      'They write 5–10 multiple-choice questions about themselves.',
+      'Everyone else answers. Whoever knows them best wins the round.',
     ],
   },
   {
     id: 'who-is-that',
+    gameType: null,
     title: 'Who Is That?',
     description: 'Players try to name family members from old photographs.',
     art: 'game-photo.svg',
@@ -43,19 +46,24 @@ export const GAMES = [
   },
   {
     id: 'imposter',
+    gameType: 'IMPOSTER',
     title: 'Imposter',
     description:
       'Everyone receives a secret word except the imposter. Players trade clues and try to find who is bluffing.',
     art: 'game-imposter.svg',
     alt: 'Secret word cards, one of them turned face down',
     steps: [
-      'Everyone sees the same secret word. One person does not.',
-      'Go around and offer a short clue.',
-      'Vote for the person who seems to be pretending.',
+      'Everyone gets the same secret word, except the imposter.',
+      'Each person gives one short clue without saying the word.',
+      'Vote for who seems to be bluffing. Catch the imposter, or the imposter wins.',
     ],
   },
 ]
 
 export function getGameById(gameId) {
   return GAMES.find((game) => game.id === gameId) ?? null
+}
+
+export function getGameByType(gameType) {
+  return GAMES.find((game) => game.gameType && game.gameType === gameType) ?? null
 }
