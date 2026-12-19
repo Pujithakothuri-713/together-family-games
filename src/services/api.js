@@ -109,23 +109,25 @@ function sanitizeRoom(value) {
     answers: null,
   }
 
-  // Imposter: only the caller's own role/word before REVEAL; the rest only in REVEAL.
-  safeRoom.myRole = room.myRole === 'IMPOSTER' || room.myRole === 'CIVILIAN' ? room.myRole : null
-  safeRoom.myWord = typeof room.myWord === 'string' ? room.myWord : null
-  safeRoom.clues = Array.isArray(room.clues)
-    ? room.clues
+  // Imposter: the backend nests these under room.imposter. Only the caller's own role/word
+  // before REVEAL; the imposter's identity, the word and all votes only in REVEAL.
+  const imp = room.imposter && typeof room.imposter === 'object' ? room.imposter : {}
+  safeRoom.myRole = imp.myRole === 'IMPOSTER' || imp.myRole === 'CIVILIAN' ? imp.myRole : null
+  safeRoom.myWord = typeof imp.myWord === 'string' ? imp.myWord : null
+  safeRoom.clues = Array.isArray(imp.clues)
+    ? imp.clues
         .filter((c) => c && typeof c.playerId === 'string' && typeof c.text === 'string')
         .map((c) => ({ playerId: c.playerId, name: typeof c.name === 'string' ? c.name : '', text: c.text }))
     : []
-  safeRoom.submittedCluePlayerIds = stringList(room.submittedCluePlayerIds)
-  safeRoom.votedPlayerIds = stringList(room.votedPlayerIds)
-  safeRoom.myImposterVote = typeof room.myImposterVote === 'string' ? room.myImposterVote : null
-  safeRoom.imposterId = isReveal && typeof room.imposterId === 'string' ? room.imposterId : null
-  safeRoom.secretWord = isReveal && typeof room.secretWord === 'string' ? room.secretWord : null
+  safeRoom.submittedCluePlayerIds = stringList(imp.submittedCluePlayerIds)
+  safeRoom.votedPlayerIds = stringList(imp.votedPlayerIds)
+  safeRoom.myImposterVote = typeof imp.myImposterVote === 'string' ? imp.myImposterVote : null
+  safeRoom.imposterId = isReveal && typeof imp.imposterId === 'string' ? imp.imposterId : null
+  safeRoom.secretWord = isReveal && typeof imp.secretWord === 'string' ? imp.secretWord : null
   safeRoom.accusedPlayerId =
-    isReveal && typeof room.accusedPlayerId === 'string' ? room.accusedPlayerId : null
-  safeRoom.imposterCaught = isReveal && typeof room.imposterCaught === 'boolean' ? room.imposterCaught : null
-  safeRoom.imposterVotes = isReveal ? stringMap(room.imposterVotes) : {}
+    isReveal && typeof imp.accusedPlayerId === 'string' ? imp.accusedPlayerId : null
+  safeRoom.imposterCaught = isReveal && typeof imp.imposterCaught === 'boolean' ? imp.imposterCaught : null
+  safeRoom.imposterVotes = isReveal ? stringMap(imp.imposterVotes) : {}
 
   if (isReveal && room.answers && typeof room.answers === 'object') {
     safeRoom.answers = {}
