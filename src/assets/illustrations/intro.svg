@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 520" fill="none">
+  <title>A family at a table, one person seated on a mustard chair</title>
+  <line x1="500" y1="8" x2="500" y2="46" stroke="#1c1c1c" stroke-width="1.6"/>
+  <path d="M468 46h64l-9 30h-46l-9-30z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <line x1="630" y1="8" x2="630" y2="46" stroke="#1c1c1c" stroke-width="1.6"/>
+  <path d="M598 46h64l-9 30h-46l-9-30z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <circle cx="118" cy="118" r="44" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <circle cx="118" cy="118" r="2.4" fill="#1c1c1c"/>
+  <line x1="118" y1="118" x2="118" y2="90" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="118" y1="118" x2="140" y2="126" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+
+  <path d="M40 458c64-54 146-54 204 0" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M520 458c60-40 146-40 190 0" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="24" y1="458" x2="736" y2="458" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- chair -->
+  <path d="M208 206c-28 10-40 54-34 112h20c-2-46 8-82 28-92 4 18 8 48 6 92h18c4-66-6-112-38-112z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <line x1="200" y1="318" x2="168" y2="458" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="248" y1="322" x2="236" y2="458" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- table -->
+  <rect x="230" y="292" width="330" height="16" rx="8" fill="#1c1c1c"/>
+  <line x1="286" y1="308" x2="286" y2="430" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="520" y1="308" x2="520" y2="430" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- laptop on the table -->
+  <path d="M318 246h96l10 46H308l10-46z" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <rect x="334" y="258" width="64" height="20" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.2"/>
+  <rect x="342" y="263" width="8" height="10" fill="#1c1c1c"/>
+  <rect x="354" y="263" width="8" height="10" fill="#1c1c1c"/>
+  <rect x="366" y="263" width="8" height="10" fill="#1c1c1c"/>
+  <rect x="378" y="263" width="8" height="10" fill="#1c1c1c"/>
+
+  <!-- pen cup -->
+  <rect x="452" y="258" width="16" height="34" rx="2" fill="#fff" stroke="#1c1c1c" stroke-width="1.5"/>
+  <line x1="457" y1="258" x2="454" y2="240" stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"/>
+  <line x1="464" y1="258" x2="466" y2="236" stroke="#E3B505" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- seated person -->
+  <path d="M198 132c2-26 28-40 48-28 8-14 28-12 32 4 14 0 22 16 16 30-8 18-22 26-36 26-18 4-42-4-50-20-4-4-8-8-10-12z" fill="#163E3B"/>
+  <circle cx="246" cy="156" r="22" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <circle cx="256" cy="154" r="1.8" fill="#1c1c1c"/>
+  <path d="M250 166c5 4 12 3 15-1" stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M226 158c-7 2-8 10-2 13" stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"/>
+
+  <path d="M214 180h62c6 28 8 62 2 112h-70c-4-48-2-82 6-112z" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M236 186h22l4 28h-30l4-28z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M274 204c22 16 40 36 48 62" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="324" cy="270" r="6" fill="#fff" stroke="#1c1c1c" stroke-width="1.4"/>
+  <path d="M218 214c-6 24-2 48 10 66" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+
+  <line x1="230" y1="308" x2="214" y2="430" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="258" y1="308" x2="272" y2="430" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M196 428h28c2 8-2 12-14 12h-18c-4 0-2-8 4-12z" fill="#1c1c1c"/>
+  <path d="M258 428h28c2 8-2 12-14 12h-18c-4 0-2-8 4-12z" fill="#1c1c1c"/>
+
+  <!-- child -->
+  <path d="M560 196c0-16 14-26 26-22 6-10 20-8 22 4 8 0 14 10 10 18-8 8-16 10-26 10-12 2-24-2-30-8l-2-2z" fill="#163E3B"/>
+  <circle cx="586" cy="214" r="16" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <circle cx="592" cy="212" r="1.5" fill="#1c1c1c"/>
+  <path d="M588 220c3 2 8 2 10 0" stroke="#1c1c1c" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M568 232h36l4 60h-44l4-60z" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M580 240h14l2 12h-18l2-12z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.1"/>
+  <rect x="604" y="250" width="22" height="30" rx="2" fill="#fff" stroke="#1c1c1c" stroke-width="1.4" transform="rotate(8 615 265)"/>
+  <path d="M610 262h12" stroke="#E3B505" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- cabinet -->
+  <rect x="548" y="360" width="168" height="70" rx="16" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <line x1="576" y1="430" x2="576" y2="458" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+  <line x1="688" y1="430" x2="688" y2="458" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+  <rect x="568" y="332" width="12" height="30" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.2"/>
+  <rect x="582" y="326" width="12" height="36" fill="#fff" stroke="#1c1c1c" stroke-width="1.2"/>
+  <rect x="596" y="330" width="12" height="32" fill="#163E3B" stroke="#1c1c1c" stroke-width="1.2"/>
+  <rect x="610" y="328" width="12" height="34" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.2"/>
+  <rect x="624" y="334" width="10" height="28" fill="#fff" stroke="#1c1c1c" stroke-width="1.2"/>
+</svg>

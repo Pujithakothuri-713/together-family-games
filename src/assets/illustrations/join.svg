@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 360" fill="none">
+  <title>A person holding a room code beside a small lamp</title>
+  <line x1="40" y1="308" x2="386" y2="308" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M250 36v28" stroke="#1c1c1c" stroke-width="1.5"/>
+  <path d="M226 64h48l-7 24h-34l-7-24z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M96 150c-2-28 18-48 40-44 8-14 30-12 36 4 14-2 24 12 20 28-10 16-22 22-36 22-16 2-40-2-48-10h-12z" fill="#163E3B"/>
+  <circle cx="132" cy="164" r="24" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <circle cx="142" cy="162" r="1.8" fill="#1c1c1c"/>
+  <path d="M136 174c5 4 12 3 15-1" stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M108 192h52c6 36 8 70 2 108h-56c-6-38-8-72 2-108z" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <path d="M124 204h20l3 16h-26z" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.1"/>
+  <path d="M160 214c24 10 40 8 58-6" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="206" y="176" width="118" height="72" rx="4" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" transform="rotate(6 265 212)"/>
+  <path d="M226 206h78M226 222h52" stroke="#163E3B" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="236" cy="242" r="4" fill="#E3B505"/>
+  <circle cx="254" cy="242" r="4" fill="#E3B505"/>
+  <circle cx="272" cy="242" r="4" fill="#1c1c1c"/>
+  <circle cx="290" cy="242" r="4" fill="#1c1c1c"/>
+  <line x1="118" y1="300" x2="108" y2="308" stroke="#1c1c1c" stroke-width="1.6"/>
+  <line x1="150" y1="300" x2="162" y2="308" stroke="#1c1c1c" stroke-width="1.6"/>
+</svg>

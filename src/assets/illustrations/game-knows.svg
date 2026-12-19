@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" fill="none">
+  <title>Question cards and speech bubbles</title>
+  <rect x="70" y="150" width="120" height="150" rx="6" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <rect x="108" y="118" width="120" height="150" rx="6" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.6"/>
+  <rect x="150" y="86" width="120" height="150" rx="6" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/>
+  <path d="M176 124h70M176 144h52" stroke="#1c1c1c" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="186" cy="176" r="8" fill="none" stroke="#163E3B" stroke-width="1.6"/>
+  <path d="M184 188c2 8 10 8 12 2" stroke="#163E3B" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M300 70h130v78H348l-20 22v-22h-28V70z" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M322 98h86M322 118h60" stroke="#163E3B" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M48 300h390" stroke="#1c1c1c" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

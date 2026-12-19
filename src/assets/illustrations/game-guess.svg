@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" fill="none">
+  <title>A magnifying glass over a mystery note</title>
+  <rect x="78" y="78" width="200" height="150" rx="4" fill="#fff" stroke="#1c1c1c" stroke-width="1.6" transform="rotate(-6 178 153)"/>
+  <path d="M112 130h120M112 150h96M112 170h70" stroke="#163E3B" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="118" cy="112" r="6" fill="#E3B505" stroke="#1c1c1c" stroke-width="1.2"/>
+  <circle cx="292" cy="168" r="78" fill="#fff" stroke="#1c1c1c" stroke-width="1.7"/>
+  <circle cx="292" cy="168" r="58" stroke="#1c1c1c" stroke-width="1.4"/>
+  <line x1="348" y1="224" x2="412" y2="292" stroke="#E3B505" stroke-width="14" stroke-linecap="round"/>
+  <line x1="348" y1="224" x2="412" y2="292" stroke="#1c1c1c" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M250 150c18 8 28 24 24 40" stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M70 310h340" stroke="#1c1c1c" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
