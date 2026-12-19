@@ -10,7 +10,24 @@ const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
 const TABLE_NAME = process.env.TABLE_NAME || "TogetherRooms";
 const VOTING_DURATION_MS = 15 * 60 * 1000;
-const ROOM_TTL_SECONDS = 24 * 60 * 60;
+const ROOM_TTL_SECONDS = 24 * 60 * 1000 * 0 ? 0 : 24 * 60 * 60;
+
+const WORD_BANKS = {
+  GENERAL: [
+    ["Beach", "Resort"],
+    ["Airport", "Passport"],
+    ["Library", "Bookmark"],
+    ["Coffee", "Espresso"],
+    ["Cinema", "Popcorn"],
+    ["Camping", "Lantern"],
+  ],
+  FOOD: [
+    ["Pizza", "Calzone"],
+    ["Biryani", "Pulao"],
+    ["Waffle", "Pancake"],
+    ["Sushi", "Ramen"],
+  ],
+};
 
 const CORS_HEADERS = {
   "Content-Type": "application/json",
@@ -142,6 +159,11 @@ const sanitizeRoomForCaller = (room, caller) => {
   const allAnswers = room.answers || {};
   const callerAnswers = callerId ? allAnswers[callerId] || {} : {};
 
+  const imp = room.imposterState || null;
+  const isImposterCaller = Boolean(callerId && imp?.imposterId === callerId);
+  const imposterClues = imp?.clues || [];
+  const imposterVotes = imp?.votes || {};
+
   return {
     roomCode: room.roomCode,
     gameType,
@@ -163,6 +185,23 @@ const sanitizeRoomForCaller = (room, caller) => {
     answeredPlayerIds: Object.keys(allAnswers),
     myAnswers: callerAnswers,
     answers: gameType === "KNOWS_ME" && isReveal ? allAnswers : undefined,
+    imposter:
+      gameType === "IMPOSTER" && imp
+        ? {
+            category: imp.category,
+            myRole: isImposterCaller ? "IMPOSTER" : "CIVILIAN",
+            myWord: isImposterCaller ? null : imp.secretWord,
+            clues: imposterClues,
+            submittedCluePlayerIds: imposterClues.map((c) => c.playerId),
+            votedPlayerIds: Object.keys(imposterVotes),
+            myImposterVote: callerId ? imposterVotes[callerId] ?? null : null,
+            imposterId: isReveal ? imp.imposterId : undefined,
+            secretWord: isReveal ? imp.secretWord : undefined,
+            accusedPlayerId: isReveal ? imp.accusedPlayerId ?? null : undefined,
+            imposterCaught: isReveal ? Boolean(imp.imposterCaught) : undefined,
+            imposterVotes: isReveal ? imposterVotes : undefined,
+          }
+        : undefined,
   };
 };
 
@@ -248,6 +287,7 @@ export const handler = async (event) => {
       voteEndsAt: null,
       scoredAt: null,
       knowsMeScoredAt: null,
+      imposterScoredAt: null,
       revision: 1,
       expiresAt: nowSec + ROOM_TTL_SECONDS,
       players: [hostIdentity.record],
@@ -256,6 +296,7 @@ export const handler = async (event) => {
       spotlightPlayerId: null,
       questions: [],
       answers: {},
+      imposterState: null,
     };
 
     await docClient.send(
@@ -313,12 +354,9 @@ export const handler = async (event) => {
       expectedRev
     );
     if (!updated) {
-      return errorResponse(
-        409,
-        "CONFLICT_RETRY",
-        "Concurrent room update; please retry",
-        { retryable: true }
-      );
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent room update; please retry", {
+        retryable: true,
+      });
     }
 
     return jsonResponse(200, {
@@ -345,11 +383,7 @@ export const handler = async (event) => {
       return errorResponse(403, "FORBIDDEN", "Only the host can start the game");
     }
     if (room.phase !== "LOBBY") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot startGame from phase ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot startGame from phase ${room.phase}`);
     }
     const updated = await saveRoomWithRevision(
       { ...room, phase: "SUBMIT", voteEndsAt: null },
@@ -365,11 +399,7 @@ export const handler = async (event) => {
 
   if (action === "submitConfession") {
     if (room.phase !== "SUBMIT") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Confessions are only allowed in SUBMIT phase`
-      );
+      return errorResponse(409, "INVALID_PHASE", "Confessions are only allowed in SUBMIT phase");
     }
     const text = String(data?.text || "").trim();
     if (!text) {
@@ -377,11 +407,7 @@ export const handler = async (event) => {
     }
     const confessions = [...(room.confessions || [])];
     if (confessions.some((c) => c.authorId === caller.playerId)) {
-      return errorResponse(
-        409,
-        "DUPLICATE_SUBMISSION",
-        "You have already submitted a confession for this round"
-      );
+      return errorResponse(409, "DUPLICATE_SUBMISSION", "Already submitted for this round");
     }
     confessions.push({
       id: `c_${crypto.randomUUID()}`,
@@ -389,10 +415,7 @@ export const handler = async (event) => {
       author: caller.name,
       text,
     });
-    const updated = await saveRoomWithRevision(
-      { ...room, confessions },
-      expectedRev
-    );
+    const updated = await saveRoomWithRevision({ ...room, confessions }, expectedRev);
     if (!updated) {
       return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
         retryable: true,
@@ -406,18 +429,10 @@ export const handler = async (event) => {
       return errorResponse(403, "FORBIDDEN", "Only the host can start voting");
     }
     if (room.phase !== "SUBMIT") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot startVoting from phase ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot startVoting from phase ${room.phase}`);
     }
     if ((room.confessions || []).length === 0) {
-      return errorResponse(
-        409,
-        "NO_CONFESSIONS",
-        "Cannot start voting with 0 confessions"
-      );
+      return errorResponse(409, "NO_CONFESSIONS", "Cannot start voting with 0 confessions");
     }
     const voteEndsAt = Date.now() + VOTING_DURATION_MS;
     const updated = await saveRoomWithRevision(
@@ -434,11 +449,7 @@ export const handler = async (event) => {
 
   if (action === "submitGuesses") {
     if (room.phase !== "VOTE") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Guesses are only allowed in VOTE phase`
-      );
+      return errorResponse(409, "INVALID_PHASE", "Guesses are only allowed in VOTE phase");
     }
     if (room.voteEndsAt && Date.now() > room.voteEndsAt) {
       return errorResponse(409, "VOTING_CLOSED", "Voting period has expired");
@@ -448,9 +459,7 @@ export const handler = async (event) => {
       return errorResponse(400, "INVALID_INPUT", "guesses object is required");
     }
 
-    const confById = new Map(
-      (room.confessions || []).map((c) => [c.id, c])
-    );
+    const confById = new Map((room.confessions || []).map((c) => [c.id, c]));
     const validPlayerIds = new Set((room.players || []).map((p) => p.playerId));
     const sanitizedGuesses = {};
 
@@ -463,23 +472,13 @@ export const handler = async (event) => {
         return errorResponse(400, "INVALID_GUESS", "Invalid target playerId");
       }
       if (conf.authorId === caller.playerId) {
-        return errorResponse(
-          400,
-          "SELF_GUESS_FORBIDDEN",
-          "You cannot guess your own confession"
-        );
+        return errorResponse(400, "SELF_GUESS_FORBIDDEN", "Cannot guess your own confession");
       }
       sanitizedGuesses[confId] = targetPlayerId;
     }
 
-    const guesses = {
-      ...(room.guesses || {}),
-      [caller.playerId]: sanitizedGuesses,
-    };
-    const updated = await saveRoomWithRevision(
-      { ...room, guesses },
-      expectedRev
-    );
+    const guesses = { ...(room.guesses || {}), [caller.playerId]: sanitizedGuesses };
+    const updated = await saveRoomWithRevision({ ...room, guesses }, expectedRev);
     if (!updated) {
       return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
         retryable: true,
@@ -496,16 +495,10 @@ export const handler = async (event) => {
       return jsonResponse(200, { room: sanitizeRoomForCaller(room, caller) });
     }
     if (room.phase !== "VOTE") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot revealAndScore from phase ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot revealAndScore from phase ${room.phase}`);
     }
 
-    const confMap = new Map(
-      (room.confessions || []).map((c) => [c.id, c.authorId])
-    );
+    const confMap = new Map((room.confessions || []).map((c) => [c.id, c.authorId]));
     const scores = new Map((room.players || []).map((p) => [p.playerId, 0]));
 
     for (const [voterId, playerGuesses] of Object.entries(room.guesses || {})) {
@@ -523,12 +516,7 @@ export const handler = async (event) => {
     }));
 
     const updated = await saveRoomWithRevision(
-      {
-        ...room,
-        players: updatedPlayers,
-        phase: "REVEAL",
-        scoredAt: Date.now(),
-      },
+      { ...room, players: updatedPlayers, phase: "REVEAL", scoredAt: Date.now() },
       expectedRev
     );
     if (!updated) {
@@ -544,18 +532,12 @@ export const handler = async (event) => {
       return errorResponse(403, "FORBIDDEN", "Only the host can select the spotlight player");
     }
     if (room.phase !== "LOBBY" && room.phase !== "QUESTIONS") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot setSpotlight when phase is ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot setSpotlight when phase is ${room.phase}`);
     }
     const spotlightPlayerId = String(data?.spotlightPlayerId || "").trim();
-    const exists = (room.players || []).some((p) => p.playerId === spotlightPlayerId);
-    if (!exists) {
+    if (!(room.players || []).some((p) => p.playerId === spotlightPlayerId)) {
       return errorResponse(400, "INVALID_PLAYER", "spotlightPlayerId must be in the room");
     }
-
     const updated = await saveRoomWithRevision(
       { ...room, gameType: "KNOWS_ME", spotlightPlayerId },
       expectedRev
@@ -573,20 +555,14 @@ export const handler = async (event) => {
       return errorResponse(403, "FORBIDDEN", "Only the host can start questions");
     }
     if (room.phase !== "LOBBY") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot startQuestions from phase ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot startQuestions from phase ${room.phase}`);
     }
     const spotlightPlayerId = String(
       data?.spotlightPlayerId || room.spotlightPlayerId || ""
     ).trim();
-    const exists = (room.players || []).some((p) => p.playerId === spotlightPlayerId);
-    if (!exists) {
+    if (!(room.players || []).some((p) => p.playerId === spotlightPlayerId)) {
       return errorResponse(400, "MISSING_SPOTLIGHT", "Valid spotlightPlayerId is required");
     }
-
     const updated = await saveRoomWithRevision(
       {
         ...room,
@@ -610,29 +586,15 @@ export const handler = async (event) => {
 
   if (action === "submitQuestions") {
     if (room.phase !== "QUESTIONS") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Questions can only be submitted in QUESTIONS phase`
-      );
+      return errorResponse(409, "INVALID_PHASE", "Questions can only be submitted in QUESTIONS phase");
     }
     if (caller.playerId !== room.spotlightPlayerId) {
-      return errorResponse(
-        403,
-        "FORBIDDEN",
-        "Only the spotlight player can submit questions"
-      );
+      return errorResponse(403, "FORBIDDEN", "Only the spotlight player can submit questions");
     }
-
     const inputQuestions = data?.questions;
     if (!Array.isArray(inputQuestions) || inputQuestions.length < 5 || inputQuestions.length > 10) {
-      return errorResponse(
-        400,
-        "INVALID_QUESTIONS_COUNT",
-        "Must submit between 5 and 10 multiple-choice questions"
-      );
+      return errorResponse(400, "INVALID_QUESTIONS_COUNT", "Must submit 5 to 10 questions");
     }
-
     const sanitizedQuestions = [];
     for (const q of inputQuestions) {
       const prompt = String(q?.prompt || "").trim();
@@ -640,29 +602,12 @@ export const handler = async (event) => {
         ? q.options.map((opt) => String(opt || "").trim()).filter(Boolean)
         : [];
       const correctIndex = Number(q?.correctIndex);
-
-      if (!prompt) {
-        return errorResponse(400, "INVALID_QUESTION", "Each question requires a prompt");
+      if (!prompt || options.length < 2 || options.length > 6) {
+        return errorResponse(400, "INVALID_QUESTION", "Invalid prompt or options count");
       }
-      if (options.length < 2 || options.length > 6) {
-        return errorResponse(
-          400,
-          "INVALID_OPTIONS",
-          "Each question must have between 2 and 6 options"
-        );
+      if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) {
+        return errorResponse(400, "INVALID_CORRECT_INDEX", "Invalid correctIndex");
       }
-      if (
-        !Number.isInteger(correctIndex) ||
-        correctIndex < 0 ||
-        correctIndex >= options.length
-      ) {
-        return errorResponse(
-          400,
-          "INVALID_CORRECT_INDEX",
-          "correctIndex must match a valid option index"
-        );
-      }
-
       sanitizedQuestions.push({
         id: `q_${crypto.randomUUID()}`,
         prompt,
@@ -670,7 +615,6 @@ export const handler = async (event) => {
         correctIndex,
       });
     }
-
     const updated = await saveRoomWithRevision(
       {
         ...room,
@@ -692,49 +636,27 @@ export const handler = async (event) => {
 
   if (action === "submitAnswers") {
     if (room.phase !== "ANSWER") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Answers can only be submitted in ANSWER phase`
-      );
+      return errorResponse(409, "INVALID_PHASE", "Answers can only be submitted in ANSWER phase");
     }
     if (caller.playerId === room.spotlightPlayerId) {
-      return errorResponse(
-        403,
-        "FORBIDDEN",
-        "Spotlight player cannot answer their own questions"
-      );
+      return errorResponse(403, "FORBIDDEN", "Spotlight player cannot answer own questions");
     }
-
     const answersInput = data?.answers;
     if (!answersInput || typeof answersInput !== "object" || Array.isArray(answersInput)) {
       return errorResponse(400, "INVALID_INPUT", "answers object is required");
     }
-
     const qMap = new Map((room.questions || []).map((q) => [q.id, q]));
     const sanitizedAnswers = {};
-
     for (const [questionId, optionIndex] of Object.entries(answersInput)) {
       const q = qMap.get(questionId);
-      if (!q) {
-        return errorResponse(400, "INVALID_ANSWER", `Unknown question id: ${questionId}`);
-      }
       const idx = Number(optionIndex);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= q.options.length) {
-        return errorResponse(400, "INVALID_ANSWER", "optionIndex out of range");
+      if (!q || !Number.isInteger(idx) || idx < 0 || idx >= q.options.length) {
+        return errorResponse(400, "INVALID_ANSWER", "Invalid questionId or optionIndex");
       }
       sanitizedAnswers[questionId] = idx;
     }
-
-    const answers = {
-      ...(room.answers || {}),
-      [caller.playerId]: sanitizedAnswers,
-    };
-
-    const updated = await saveRoomWithRevision(
-      { ...room, answers },
-      expectedRev
-    );
+    const answers = { ...(room.answers || {}), [caller.playerId]: sanitizedAnswers };
+    const updated = await saveRoomWithRevision({ ...room, answers }, expectedRev);
     if (!updated) {
       return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
         retryable: true,
@@ -751,28 +673,196 @@ export const handler = async (event) => {
       return jsonResponse(200, { room: sanitizeRoomForCaller(room, caller) });
     }
     if (room.phase !== "ANSWER") {
-      return errorResponse(
-        409,
-        "INVALID_PHASE",
-        `Cannot revealKnowsMe from phase ${room.phase}`
-      );
+      return errorResponse(409, "INVALID_PHASE", `Cannot revealKnowsMe from phase ${room.phase}`);
     }
-
-    const correctMap = new Map(
-      (room.questions || []).map((q) => [q.id, q.correctIndex])
-    );
+    const correctMap = new Map((room.questions || []).map((q) => [q.id, q.correctIndex]));
     const scores = new Map((room.players || []).map((p) => [p.playerId, 0]));
-    const allAnswers = room.answers || {};
-
-    for (const [playerId, playerAnswers] of Object.entries(allAnswers)) {
+    for (const [playerId, playerAnswers] of Object.entries(room.answers || {})) {
       if (playerId === room.spotlightPlayerId || !scores.has(playerId)) continue;
       let points = 0;
       for (const [questionId, chosenIdx] of Object.entries(playerAnswers || {})) {
-        if (correctMap.get(questionId) === chosenIdx) {
-          points += 10;
-        }
+        if (correctMap.get(questionId) === chosenIdx) points += 10;
       }
       scores.set(playerId, points);
+    }
+    const updatedPlayers = (room.players || []).map((p) => ({
+      ...p,
+      score: scores.get(p.playerId) ?? 0,
+    }));
+    const updated = await saveRoomWithRevision(
+      { ...room, players: updatedPlayers, phase: "REVEAL", knowsMeScoredAt: Date.now() },
+      expectedRev
+    );
+    if (!updated) {
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
+        retryable: true,
+      });
+    }
+    return jsonResponse(200, { room: sanitizeRoomForCaller(updated, caller) });
+  }
+
+  if (action === "startImposter") {
+    if (!isHost) {
+      return errorResponse(403, "FORBIDDEN", "Only the host can start Imposter");
+    }
+    if (room.phase !== "LOBBY") {
+      return errorResponse(409, "INVALID_PHASE", `Cannot startImposter from phase ${room.phase}`);
+    }
+    const players = room.players || [];
+    if (players.length < 3) {
+      return errorResponse(409, "MIN_PLAYERS", "Imposter requires at least 3 players");
+    }
+    const requestedCat = String(data?.category || "GENERAL").trim().toUpperCase();
+    const category = WORD_BANKS[requestedCat] ? requestedCat : "GENERAL";
+    const bank = WORD_BANKS[category];
+    const [secretWord] = bank[Math.floor(Math.random() * bank.length)];
+    const imposter = players[Math.floor(Math.random() * players.length)];
+
+    const updated = await saveRoomWithRevision(
+      {
+        ...room,
+        gameType: "IMPOSTER",
+        phase: "CLUE",
+        voteEndsAt: null,
+        imposterScoredAt: null,
+        imposterState: {
+          category,
+          secretWord,
+          imposterId: imposter.playerId,
+          clues: [],
+          votes: {},
+          accusedPlayerId: null,
+          imposterCaught: false,
+        },
+      },
+      expectedRev
+    );
+    if (!updated) {
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
+        retryable: true,
+      });
+    }
+    return jsonResponse(200, { room: sanitizeRoomForCaller(updated, caller) });
+  }
+
+  if (action === "submitClue") {
+    if ((room.gameType || "GUESS_WHO") !== "IMPOSTER" || room.phase !== "CLUE") {
+      return errorResponse(409, "INVALID_PHASE", "Clues are only allowed in Imposter CLUE phase");
+    }
+    const text = String(data?.text || "").trim();
+    if (!text) {
+      return errorResponse(400, "INVALID_INPUT", "text is required");
+    }
+    const imp = room.imposterState;
+    if (!imp) {
+      return errorResponse(409, "INVALID_STATE", "Imposter round not initialized");
+    }
+    const clues = [...(imp.clues || [])];
+    if (clues.some((c) => c.playerId === caller.playerId)) {
+      return errorResponse(409, "DUPLICATE_SUBMISSION", "You already submitted a clue");
+    }
+    clues.push({ playerId: caller.playerId, name: caller.name, text });
+    const updated = await saveRoomWithRevision(
+      { ...room, imposterState: { ...imp, clues } },
+      expectedRev
+    );
+    if (!updated) {
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
+        retryable: true,
+      });
+    }
+    return jsonResponse(200, { room: sanitizeRoomForCaller(updated, caller) });
+  }
+
+  if (action === "startImposterVote") {
+    if (!isHost) {
+      return errorResponse(403, "FORBIDDEN", "Only the host can start voting");
+    }
+    if ((room.gameType || "GUESS_WHO") !== "IMPOSTER" || room.phase !== "CLUE") {
+      return errorResponse(409, "INVALID_PHASE", `Cannot startImposterVote from ${room.phase}`);
+    }
+    if ((room.imposterState?.clues || []).length === 0) {
+      return errorResponse(409, "NO_CLUES", "Cannot start voting with 0 clues");
+    }
+    const updated = await saveRoomWithRevision(
+      { ...room, phase: "VOTE", voteEndsAt: Date.now() + VOTING_DURATION_MS },
+      expectedRev
+    );
+    if (!updated) {
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
+        retryable: true,
+      });
+    }
+    return jsonResponse(200, { room: sanitizeRoomForCaller(updated, caller) });
+  }
+
+  if (action === "submitImposterVote") {
+    if ((room.gameType || "GUESS_WHO") !== "IMPOSTER" || room.phase !== "VOTE") {
+      return errorResponse(409, "INVALID_PHASE", "Voting is only allowed in VOTE phase");
+    }
+    const targetPlayerId = String(data?.targetPlayerId || "").trim();
+    if (targetPlayerId === caller.playerId) {
+      return errorResponse(400, "SELF_VOTE_FORBIDDEN", "Cannot vote for yourself");
+    }
+    if (!(room.players || []).some((p) => p.playerId === targetPlayerId)) {
+      return errorResponse(400, "INVALID_PLAYER", "targetPlayerId must be in the room");
+    }
+    const imp = room.imposterState;
+    const votes = { ...(imp?.votes || {}), [caller.playerId]: targetPlayerId };
+    const updated = await saveRoomWithRevision(
+      { ...room, imposterState: { ...imp, votes } },
+      expectedRev
+    );
+    if (!updated) {
+      return errorResponse(409, "CONFLICT_RETRY", "Concurrent update; please retry", {
+        retryable: true,
+      });
+    }
+    return jsonResponse(200, { room: sanitizeRoomForCaller(updated, caller) });
+  }
+
+  if (action === "revealImposter") {
+    if (!isHost) {
+      return errorResponse(403, "FORBIDDEN", "Only the host can reveal Imposter results");
+    }
+    if (room.phase === "REVEAL" && room.imposterScoredAt) {
+      return jsonResponse(200, { room: sanitizeRoomForCaller(room, caller) });
+    }
+    if ((room.gameType || "GUESS_WHO") !== "IMPOSTER" || room.phase !== "VOTE") {
+      return errorResponse(409, "INVALID_PHASE", `Cannot revealImposter from ${room.phase}`);
+    }
+    const imp = room.imposterState;
+    const votes = imp?.votes || {};
+    const tally = new Map();
+    for (const targetId of Object.values(votes)) {
+      tally.set(targetId, (tally.get(targetId) || 0) + 1);
+    }
+
+    let topCount = 0;
+    let accusedPlayerId = null;
+    let tie = false;
+    for (const [targetId, count] of tally.entries()) {
+      if (count > topCount) {
+        topCount = count;
+        accusedPlayerId = targetId;
+        tie = false;
+      } else if (count === topCount) {
+        tie = true;
+      }
+    }
+    if (tie) accusedPlayerId = null;
+
+    const imposterCaught = Boolean(accusedPlayerId && accusedPlayerId === imp.imposterId);
+    const scores = new Map((room.players || []).map((p) => [p.playerId, 0]));
+
+    if (imposterCaught) {
+      for (const [voterId, targetId] of Object.entries(votes)) {
+        if (targetId === imp.imposterId && voterId !== imp.imposterId && scores.has(voterId)) {
+          scores.set(voterId, (scores.get(voterId) || 0) + 10);
+        }
+      }
+    } else if (scores.has(imp.imposterId)) {
+      scores.set(imp.imposterId, 20);
     }
 
     const updatedPlayers = (room.players || []).map((p) => ({
@@ -785,7 +875,12 @@ export const handler = async (event) => {
         ...room,
         players: updatedPlayers,
         phase: "REVEAL",
-        knowsMeScoredAt: Date.now(),
+        imposterScoredAt: Date.now(),
+        imposterState: {
+          ...imp,
+          accusedPlayerId,
+          imposterCaught,
+        },
       },
       expectedRev
     );
@@ -819,12 +914,14 @@ export const handler = async (event) => {
         voteEndsAt: null,
         scoredAt: null,
         knowsMeScoredAt: null,
+        imposterScoredAt: null,
         players: resetPlayers,
         confessions: [],
         guesses: {},
         spotlightPlayerId: null,
         questions: [],
         answers: {},
+        imposterState: null,
       },
       expectedRev
     );
