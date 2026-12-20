@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
 import Button from '../../components/Button.jsx'
-import Picture from '../../components/Picture.jsx'
-import Shell from '../../components/Shell.jsx'
+import Confetti from '../../components/Confetti.jsx'
+import GameStage from '../../components/GameStage.jsx'
+import Scoreboard from '../../components/Scoreboard.jsx'
 import { getGameById } from '../../data/games.js'
 import { useGame } from '../../hooks/useGame.js'
-import art from '../../assets/illustrations/game-photo.svg'
 
 const GAME_ID = 'who-is-that'
 const ROUND_PHASES = new Set(['UPLOAD', 'GUESS', 'REVEAL'])
+const PHASE_STEPS = [
+  { key: 'LOBBY', label: 'Ready' },
+  { key: 'UPLOAD', label: 'Photos' },
+  { key: 'GUESS', label: 'Guess' },
+  { key: 'REVEAL', label: 'Reveal' },
+]
 /** Image types the backend's getUploadUrl accepts. */
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_SIDE = 1600
@@ -173,255 +177,284 @@ export default function WhoIsThat() {
   }
 
   const photoImage = (photo, index) => (
-    <img className="photo-frame" src={photo.imageUrl} alt={`Family photo ${index + 1}`} loading="lazy" />
+    <div className="polaroid" style={{ '--tilt': `${index % 2 ? 1.5 : -1.5}deg` }}>
+      <img className="photo-frame" src={photo.imageUrl} alt={`Family photo ${index + 1}`} loading="lazy" />
+    </div>
   )
 
+  const mood =
+    inRound && room.phase === 'REVEAL'
+      ? 'happy'
+      : inRound && room.phase === 'GUESS' && (hasGuessed || isHost)
+        ? 'happy'
+        : inRound
+          ? 'think'
+          : 'idle'
+
   return (
-    <Shell>
-      <Link className="back-link" to={backTo}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {isHost ? 'All games' : 'Lobby'}
-      </Link>
-      <section className="game-layout">
-        <div>
-          <p className="kicker">{inRound ? `Phase: ${room.phase}` : 'How to play'}</p>
-          <h1>{game.title}</h1>
-          {inRound ? null : <p className="lede">{game.description}</p>}
+    <GameStage
+      game={game}
+      mascot="camera"
+      mascotColor={3}
+      mood={mood}
+      theme="peach"
+      phases={PHASE_STEPS}
+      phase={inRound ? room.phase : 'LOBBY'}
+      backTo={backTo}
+      backLabel={isHost ? 'All games' : 'Lobby'}
+    >
+      {/* LOBBY / not active: rules, then Start for the host */}
+      {!inRound ? (
+        <>
+          <p className="lede">{game.description}</p>
+          <ol className="steps">
+            {game.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          {!active ? (
+            <div className="status-card" role="status">
+              <p>This room is set up for a different game. The host can switch games between rounds.</p>
+              <Button to="/lobby" variant="ghost" size="sm">
+                Open lobby
+              </Button>
+            </div>
+          ) : room.phase === 'LOBBY' && isHost ? (
+            <div className="form-actions">
+              <Button onClick={() => runAction(startWhoIsThat)} disabled={loading} size="lg">
+                {loading ? 'Starting…' : '▶ Start adding photos'}
+              </Button>
+              <Button to="/lobby" variant="ghost">
+                Open lobby
+              </Button>
+            </div>
+          ) : (
+            <div className="status-card" role="status">
+              <p>Waiting for the host to start the photo round.</p>
+              <Button to="/lobby" variant="ghost" size="sm">
+                Open lobby
+              </Button>
+            </div>
+          )}
+        </>
+      ) : null}
 
-          {/* LOBBY / not active: rules, then Start for the host */}
-          {!inRound ? (
-            <>
-              <ol className="steps">
-                {game.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-              {!active ? (
-                <div className="ready-panel" role="status">
-                  <p>This room is set up for a different game. The host can switch games between rounds.</p>
-                  <Button to="/lobby" variant="ghost">
-                    Open lobby
-                  </Button>
-                </div>
-              ) : room.phase === 'LOBBY' && isHost ? (
-                <div className="ready-panel">
-                  <div className="form-actions">
-                    <Button onClick={() => runAction(startWhoIsThat)} disabled={loading}>
-                      {loading ? 'Starting…' : 'Start adding photos'}
-                    </Button>
-                    <Button to="/lobby" variant="ghost">
-                      Open lobby
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="ready-panel" role="status">
-                  <p>Waiting for the host to start the photo round.</p>
-                  <Button to="/lobby" variant="ghost">
-                    Open lobby
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : null}
-
-          {/* UPLOAD: host adds photos; everyone else waits */}
-          {inRound && room.phase === 'UPLOAD' ? (
-            isHost ? (
-              <section className="ready-panel">
-                <form onSubmit={onAddPhoto} noValidate>
-                  <p className="lede">Add old family photos and tag who is in each one.</p>
-                  <div className="field">
-                    <label htmlFor="photo-file">Photo</label>
-                    <input
-                      key={fileInputKey}
-                      id="photo-file"
-                      type="file"
-                      accept={ACCEPTED_TYPES.join(',')}
-                      onChange={onPickFile}
-                    />
-                  </div>
-                  {previewUrl ? <img className="photo-frame" src={previewUrl} alt="Preview of the chosen photo" /> : null}
-                  <div className="field">
-                    <label htmlFor="photo-answer">Who is in this photo?</label>
-                    <input
-                      id="photo-answer"
-                      value={answerName}
-                      onChange={(event) => setAnswerName(event.target.value)}
-                      maxLength={40}
-                      placeholder="Nani"
-                      autoComplete="off"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="photo-choices">Answer choices (optional, separated by commas)</label>
-                    <input
-                      id="photo-choices"
-                      value={choices}
-                      onChange={(event) => setChoices(event.target.value)}
-                      placeholder="Asha, Dev, Maya"
-                      autoComplete="off"
-                    />
-                  </div>
-                  <p className="note">
-                    With choices, players pick one; the right name is added automatically. Without
-                    choices, players type a name.
-                  </p>
-                  <div className="form-actions">
-                    <Button type="submit" disabled={loading}>
-                      {loading ? 'Uploading…' : 'Add photo'}
-                    </Button>
-                  </div>
-                </form>
-
-                <h2>Photos added: {room.photos.length}</h2>
-                {room.photos.length > 0 ? (
-                  <ul className="option-list">
-                    {room.photos.map((photo, index) => (
-                      <li key={photo.id}>
-                        {photoImage(photo, index)}
-                        <p className="note">
-                          {tags[photo.imageUrl] ? `Tagged: ${tags[photo.imageUrl]}` : 'Tagged'}
-                          {photo.options.length > 0 ? ` · ${photo.options.length} choices` : ''}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="form-actions">
-                  <Button
-                    onClick={() => runAction(startPhotoGuess)}
-                    disabled={loading || room.photos.length === 0}
-                  >
-                    {loading ? 'Starting…' : 'Start guessing'}
-                  </Button>
-                </div>
-              </section>
-            ) : (
-              <section className="ready-panel" role="status">
-                <p className="lede">The host is adding family photos.</p>
-                <p className="note">{room.photosCount} added so far. The photos will appear here automatically.</p>
-              </section>
-            )
-          ) : null}
-
-          {/* GUESS: players name each photo; the host watches */}
-          {inRound && room.phase === 'GUESS' ? (
-            <section className="ready-panel">
-              <p className="note">
-                {room.photoGuessedPlayerIds.length} of {guesserCount} players have guessed.
-              </p>
-              {isHost ? (
-                <>
-                  <p role="status">Everyone is guessing your photos.</p>
-                  <div className="form-actions">
-                    <Button onClick={() => runAction(revealWhoIsThat)} disabled={loading}>
-                      {loading ? 'Revealing…' : 'Reveal and score'}
-                    </Button>
-                  </div>
-                </>
-              ) : hasGuessed ? (
-                <p role="status">Your guesses are in. Waiting for the reveal.</p>
-              ) : (
-                <form onSubmit={onSubmitGuesses}>
-                  <p className="lede">Who is in each photo?</p>
-                  {room.photos.map((photo, index) => (
-                    <fieldset className="question-card" key={photo.id}>
-                      <legend>Photo {index + 1}</legend>
-                      {photoImage(photo, index)}
-                      {photo.options.length > 0 ? (
-                        <ul className="option-list">
-                          {photo.options.map((option) => (
-                            <li key={option}>
-                              <label className="option-row">
-                                <input
-                                  type="radio"
-                                  name={`photo-${photo.id}`}
-                                  checked={guesses[photo.id] === option}
-                                  onChange={() =>
-                                    setGuesses((current) => ({ ...current, [photo.id]: option }))
-                                  }
-                                />
-                                <span>{option}</span>
-                              </label>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <div className="field">
-                          <label htmlFor={`guess-${photo.id}`}>Who is this?</label>
-                          <input
-                            id={`guess-${photo.id}`}
-                            value={guesses[photo.id] ?? ''}
-                            onChange={(event) =>
-                              setGuesses((current) => ({ ...current, [photo.id]: event.target.value }))
-                            }
-                            maxLength={40}
-                            autoComplete="off"
-                          />
-                        </div>
-                      )}
-                    </fieldset>
-                  ))}
-                  <div className="form-actions">
-                    <Button type="submit" disabled={loading}>
-                      {loading ? 'Submitting…' : 'Submit guesses'}
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </section>
-          ) : null}
-
-          {/* REVEAL: right names, everyone's guesses, scores */}
-          {inRound && room.phase === 'REVEAL' ? (
-            <section className="ready-panel">
-              <h2>Who was that?</h2>
-              {room.photos.map((photo, index) => (
-                <article className="question-card" key={photo.id}>
-                  {photoImage(photo, index)}
-                  <p>
-                    <strong>It was {photo.answerName ?? '—'}.</strong>
-                  </p>
-                  <ul>
-                    {Object.entries(room.photoGuesses).map(([guesserId, playerGuesses]) => {
-                      const guess = playerGuesses[photo.id]
-                      return (
-                        <li key={guesserId}>
-                          {nameOf(guesserId)} said {guess || 'nothing'}
-                          {sameName(guess, photo.answerName) ? ' ✓' : ''}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </article>
-              ))}
-              <h2>Scores</h2>
-              <ul>
-                {[...room.players]
-                  .sort((a, b) => b.score - a.score)
-                  .map((player) => (
-                    <li key={player.playerId}>
-                      {player.name}: {player.score} points
-                      {player.playerId === room.hostId ? ' (host)' : ''}
-                    </li>
-                  ))}
-              </ul>
-              {isHost ? (
-                <div className="form-actions">
-                  <Button onClick={() => runAction(resetRoom)} disabled={loading}>
-                    {loading ? 'Resetting…' : 'Play again'}
-                  </Button>
+      {/* UPLOAD: host adds photos; everyone else waits */}
+      {inRound && room.phase === 'UPLOAD' ? (
+        isHost ? (
+          <section>
+            <form onSubmit={onAddPhoto} noValidate className="host-card">
+              <h2>Add family photos</h2>
+              <p className="note">Add old family photos and tag who is in each one.</p>
+              <div className="field">
+                <label htmlFor="photo-file">Photo</label>
+                <input
+                  key={fileInputKey}
+                  id="photo-file"
+                  type="file"
+                  accept={ACCEPTED_TYPES.join(',')}
+                  onChange={onPickFile}
+                />
+              </div>
+              {previewUrl ? (
+                <div className="polaroid polaroid--preview">
+                  <img className="photo-frame" src={previewUrl} alt="Preview of the chosen photo" />
                 </div>
               ) : null}
-            </section>
-          ) : null}
+              <div className="field">
+                <label htmlFor="photo-answer">Who is in this photo?</label>
+                <input
+                  id="photo-answer"
+                  value={answerName}
+                  onChange={(event) => setAnswerName(event.target.value)}
+                  maxLength={40}
+                  placeholder="Nani"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="photo-choices">Answer choices (optional, separated by commas)</label>
+                <input
+                  id="photo-choices"
+                  value={choices}
+                  onChange={(event) => setChoices(event.target.value)}
+                  placeholder="Asha, Dev, Maya"
+                  autoComplete="off"
+                />
+              </div>
+              <p className="note">
+                With choices, players pick one; the right name is added automatically. Without
+                choices, players type a name.
+              </p>
+              <div className="form-actions">
+                <Button type="submit" disabled={loading}>
+                  {loading ? 'Uploading…' : '+ Add photo'}
+                </Button>
+              </div>
+            </form>
 
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {syncError ? <p className="note" role="status">{syncError}</p> : null}
-        </div>
-        <Picture src={art} alt={game.alt} />
-      </section>
-    </Shell>
+            <div className="section-head">
+              <h3>Photos added</h3>
+              <span className="chip chip--accent">{room.photos.length}</span>
+            </div>
+            {room.photos.length > 0 ? (
+              <ul className="photo-grid">
+                {room.photos.map((photo, index) => (
+                  <li key={photo.id}>
+                    {photoImage(photo, index)}
+                    <p className="note">
+                      {tags[photo.imageUrl] ? `Tagged: ${tags[photo.imageUrl]}` : 'Tagged'}
+                      {photo.options.length > 0 ? ` · ${photo.options.length} choices` : ''}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="note">No photos yet. Add at least one to start guessing.</p>
+            )}
+            <div className="host-bar">
+              <span className="pixel-label">Host</span>
+              <Button
+                onClick={() => runAction(startPhotoGuess)}
+                disabled={loading || room.photos.length === 0}
+                variant="teal"
+              >
+                {loading ? 'Starting…' : 'Start guessing'}
+              </Button>
+            </div>
+          </section>
+        ) : (
+          <div className="waiting" role="status">
+            <h2>The host is adding family photos…</h2>
+            <p className="note">{room.photosCount} added so far. The photos will appear here automatically.</p>
+            <span className="dots dots--big" aria-hidden="true">
+              <span>.</span>
+              <span>.</span>
+              <span>.</span>
+            </span>
+          </div>
+        )
+      ) : null}
+
+      {/* GUESS: players name each photo; the host watches */}
+      {inRound && room.phase === 'GUESS' ? (
+        <section>
+          <div className="section-head">
+            <h2>Who is that?</h2>
+            <span className="chip chip--accent">
+              {room.photoGuessedPlayerIds.length} / {guesserCount} guessed
+            </span>
+          </div>
+          {isHost ? (
+            <>
+              <p className="status-card status-card--done" role="status">
+                Everyone is guessing your photos.
+              </p>
+              <div className="host-bar">
+                <span className="pixel-label">Host</span>
+                <Button onClick={() => runAction(revealWhoIsThat)} disabled={loading} variant="teal">
+                  {loading ? 'Revealing…' : 'Reveal and score'}
+                </Button>
+              </div>
+            </>
+          ) : hasGuessed ? (
+            <p className="status-card status-card--done" role="status">
+              Your guesses are in. Waiting for the reveal.
+            </p>
+          ) : (
+            <form onSubmit={onSubmitGuesses}>
+              <div className="photo-grid photo-grid--guess">
+                {room.photos.map((photo, index) => (
+                  <fieldset className="question-card" key={photo.id}>
+                    <legend>
+                      <span className="clue-num">Photo {index + 1}</span>
+                    </legend>
+                    {photoImage(photo, index)}
+                    {photo.options.length > 0 ? (
+                      <ul className="option-list">
+                        {photo.options.map((option) => (
+                          <li key={option}>
+                            <label className="option-row">
+                              <input
+                                type="radio"
+                                name={`photo-${photo.id}`}
+                                checked={guesses[photo.id] === option}
+                                onChange={() =>
+                                  setGuesses((current) => ({ ...current, [photo.id]: option }))
+                                }
+                              />
+                              <span>{option}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="field">
+                        <label htmlFor={`guess-${photo.id}`}>Who is this?</label>
+                        <input
+                          id={`guess-${photo.id}`}
+                          value={guesses[photo.id] ?? ''}
+                          onChange={(event) =>
+                            setGuesses((current) => ({ ...current, [photo.id]: event.target.value }))
+                          }
+                          maxLength={40}
+                          autoComplete="off"
+                        />
+                      </div>
+                    )}
+                  </fieldset>
+                ))}
+              </div>
+              <div className="form-actions">
+                <Button type="submit" disabled={loading}>
+                  {loading ? 'Submitting…' : 'Submit guesses'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </section>
+      ) : null}
+
+      {/* REVEAL: right names, everyone's guesses, scores */}
+      {inRound && room.phase === 'REVEAL' ? (
+        <section>
+          <Confetti key={room.round} />
+          <h2 className="reveal-title">Who was that?</h2>
+          <div className="photo-grid">
+            {room.photos.map((photo, index) => (
+              <article className="reveal-card" key={photo.id}>
+                {photoImage(photo, index)}
+                <p className="reveal-answer">
+                  It was <strong>{photo.answerName ?? '—'}</strong>
+                </p>
+                <ul className="guess-list">
+                  {Object.entries(room.photoGuesses).map(([guesserId, playerGuesses]) => {
+                    const guess = playerGuesses[photo.id]
+                    const right = sameName(guess, photo.answerName)
+                    return (
+                      <li key={guesserId} className={right ? 'is-right' : ''}>
+                        {nameOf(guesserId)} said {guess || 'nothing'}
+                        {right ? <span className="tick" aria-label="correct"> ✓</span> : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </article>
+            ))}
+          </div>
+          <Scoreboard players={room.players} notes={{ [room.hostId]: 'host' }} />
+          {isHost ? (
+            <div className="form-actions">
+              <Button onClick={() => runAction(resetRoom)} disabled={loading} size="lg">
+                {loading ? 'Resetting…' : '↻ Play again'}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {syncError ? <p className="note" role="status">{syncError}</p> : null}
+    </GameStage>
   )
 }

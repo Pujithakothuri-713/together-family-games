@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import { LogOut, Play, RefreshCw } from 'lucide-react'
+import Bot from '../components/Bot.jsx'
 import Button from '../components/Button.jsx'
-import Picture from '../components/Picture.jsx'
-import PlayerFigure from '../components/PlayerFigure.jsx'
+import LoadingScreen from '../components/LoadingScreen.jsx'
 import RoomCode from '../components/RoomCode.jsx'
 import Shell from '../components/Shell.jsx'
 import { getGameById } from '../data/games.js'
 import { useGame } from '../hooks/useGame.js'
-import lobbyArt from '../assets/illustrations/lobby.svg'
 
 export default function Lobby() {
   const navigate = useNavigate()
-  const { inRoom, restoring, isHost, room, nickname, syncError, refreshRoom, leaveRoom } =
-    useGame()
+  const { inRoom, restoring, isHost, room, playerId, syncError, refreshRoom, leaveRoom } = useGame()
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const previousPhase = useRef(room.phase)
@@ -32,7 +31,7 @@ export default function Lobby() {
   }, [room.phase, room.selectedGameId, navigate])
 
   if (restoring) {
-    return null
+    return <LoadingScreen label="Finding your seat" />
   }
 
   if (!inRoom) {
@@ -40,6 +39,9 @@ export default function Lobby() {
   }
 
   const selected = getGameById(room.selectedGameId)
+  const inLobby = room.phase === 'LOBBY'
+  // Always show one empty chair so it is clear more people can join.
+  const emptySeats = inLobby ? Math.max(1, 4 - room.players.length) : 0
 
   function openGame() {
     if (!room.selectedGameId) {
@@ -68,72 +70,83 @@ export default function Lobby() {
 
   return (
     <Shell>
-      <section className="lobby-layout">
-        <div>
-          <p className="kicker">{isHost ? 'You are hosting' : 'You joined'}</p>
-          <h1>{room.phase === 'LOBBY' ? 'The table is open.' : 'The game is underway.'}</h1>
+      <section className="lobby">
+        <div className="panel lobby-info">
+          <p className="pixel-label">{isHost ? 'You are hosting' : 'You joined'}</p>
+          <h1>{inLobby ? 'The table is open.' : 'The game is underway.'}</h1>
           <RoomCode code={room.code} />
-          <div className="status-row">
-            <span>
+          <div className="chip-row">
+            <span className="chip">
               {room.players.length} {room.players.length === 1 ? 'player' : 'players'}
             </span>
-            {room.phase === 'LOBBY' ? (
-              <>
-                <span>Host: {room.hostName}</span>
-                <span>{selected ? `Game: ${selected.title}` : 'No game picked yet'}</span>
-              </>
-            ) : null}
+            {inLobby ? <span className="chip">Host: {room.hostName}</span> : null}
+            <span className="chip chip--accent">
+              {selected ? selected.title : 'No game picked yet'}
+            </span>
             {room.phase === 'SUBMIT' ? (
-              <span>{room.confessionCount} confessions submitted</span>
+              <span className="chip">{room.confessionCount} confessions in</span>
             ) : null}
-            <span>Phase: {room.phase}</span>
+            <span className="chip chip--phase">{room.phase}</span>
           </div>
           <p className="note">
-            Room details update automatically from the game server.
+            <span className="live-dot" aria-hidden="true" /> Room details update automatically.
           </p>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
           {syncError ? <p className="note" role="status">{syncError}</p> : null}
-          <ul className="player-list">
-            {room.players.map((player, index) => (
-              <li key={player.id}>
-                <PlayerFigure index={index} />
-                <span className="player-name">{player.nickname}</span>
-                <span className="tag">
-                  {player.nickname.toLocaleLowerCase() === nickname.toLocaleLowerCase() ? 'You' : ''}
-                  {room.phase === 'LOBBY' &&
-                  player.nickname.toLocaleLowerCase() === room.hostName.toLocaleLowerCase()
-                    ? ' · Host'
-                    : ''}
-                  {room.phase === 'REVEAL' ? ` · ${player.score} points` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="form-actions lobby-actions">
+          <div className="form-actions">
             {isHost ? (
               <Button onClick={openGame}>
+                <Play size={16} aria-hidden="true" />
                 {room.selectedGameId ? 'Open selected game' : 'Pick a game'}
               </Button>
             ) : null}
-            {room.phase !== 'LOBBY' && room.phase && selected ? (
-              <Button to={`/play/${selected.id}`} variant="ghost">
+            {!inLobby && room.phase && selected ? (
+              <Button to={`/play/${selected.id}`} variant="teal">
                 Open {selected.title}
               </Button>
             ) : null}
-            {selected ? (
+            {selected && inLobby && !isHost ? (
               <Button to={`/play/${selected.id}`} variant="ghost">
                 Read the rules
               </Button>
             ) : null}
-            <Button onClick={refresh} disabled={refreshing} variant="ghost">
-              {refreshing ? 'Refreshing…' : 'Refresh room'}
+            <Button onClick={refresh} disabled={refreshing} variant="ghost" size="sm">
+              <RefreshCw size={14} aria-hidden="true" />
+              {refreshing ? 'Refreshing…' : 'Refresh'}
             </Button>
-            <Button variant="teal" onClick={leave}>
+            <Button variant="coral" onClick={leave} size="sm">
+              <LogOut size={14} aria-hidden="true" />
               Leave room
             </Button>
           </div>
         </div>
-        <Picture src={lobbyArt} alt="Four line-drawn people waiting around a dark table under two mustard lamps" />
+
+        <div className="panel lobby-stage">
+          <p className="pixel-label">Players at the table</p>
+          <ul className="crew-grid">
+            {room.players.map((player, index) => {
+              const me = player.playerId === playerId
+              const host = player.playerId === room.hostId
+              return (
+                <li key={player.id} className={me ? 'crew-seat is-me' : 'crew-seat'} style={{ '--i': index }}>
+                  <Bot kind="player" color={index} host={host} delay={index * 0.45} mood={me ? 'happy' : 'idle'} />
+                  <span className="seat-name">{player.nickname}</span>
+                  <span className="seat-tags">
+                    {me ? <span className="badge">You</span> : null}
+                    {host ? <span className="badge badge--host">Host</span> : null}
+                    {room.phase === 'REVEAL' ? <span className="badge badge--score">{player.score} pts</span> : null}
+                  </span>
+                </li>
+              )
+            })}
+            {Array.from({ length: emptySeats }, (_, index) => (
+              <li key={`empty-${index}`} className="crew-seat crew-seat--empty" aria-hidden="true">
+                <span className="empty-chair">?</span>
+                <span className="seat-name">Waiting…</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
     </Shell>
   )

@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import Button from '../components/Button.jsx'
-import Picture from '../components/Picture.jsx'
+import { Play, Users } from 'lucide-react'
+import Bot from '../components/Bot.jsx'
+import LoadingScreen from '../components/LoadingScreen.jsx'
 import RoomCode from '../components/RoomCode.jsx'
 import Shell from '../components/Shell.jsx'
 import { GAMES } from '../data/games.js'
 import { useGame } from '../hooks/useGame.js'
-import guessArt from '../assets/illustrations/game-guess.svg'
-import knowsArt from '../assets/illustrations/game-knows.svg'
-import photoArt from '../assets/illustrations/game-photo.svg'
-import imposterArt from '../assets/illustrations/game-imposter.svg'
 
-const ART = {
-  'guess-who-did-it': guessArt,
-  'who-knows-me-better': knowsArt,
-  'who-is-that': photoArt,
-  imposter: imposterArt,
+/** Look of each game card: mascot, colours and a player-count hint. */
+const CARD = {
+  'guess-who-did-it': { mascot: 'detective', color: 5, theme: 'mustard', players: '3+ players' },
+  'who-knows-me-better': { mascot: 'quiz', color: 1, theme: 'teal', players: '2+ players' },
+  'who-is-that': { mascot: 'camera', color: 3, theme: 'peach', players: '2+ players' },
+  imposter: { mascot: 'imposter', color: 6, theme: 'coral', players: '3+ players' },
 }
 
 export default function GameSelect() {
@@ -29,7 +27,7 @@ export default function GameSelect() {
   }, [])
 
   if (restoring) {
-    return null
+    return <LoadingScreen label="Finding your seat" />
   }
 
   if (!inRoom) {
@@ -56,28 +54,56 @@ export default function GameSelect() {
 
   return (
     <Shell>
-      <div className="page-intro">
-        <p className="kicker">Host</p>
-        <h1>Pick a game for everyone!</h1>
-        <p className="lede">
-          All four games are ready to play. Pick one, and everyone at the table follows along.
-        </p>
-        <RoomCode code={room.code} />
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-      </div>
-      {GAMES.map((game, index) => (
-        <article className={index % 2 ? 'spread spread-flip' : 'spread'} key={game.id}>
-          <Picture src={ART[game.id]} alt={game.alt} />
-          <div className="spread-copy">
-            <p className="kicker">0{index + 1}</p>
-            <h2>{game.title}</h2>
-            <p>{game.description}</p>
-            <Button onClick={() => choose(game.id)} disabled={pending !== null}>
-              {pending === game.id ? 'Selecting…' : 'Select'}
-            </Button>
+      <section className="select">
+        <header className="select-head">
+          <div>
+            <p className="pixel-label">Host · Choose your game</p>
+            <h1>Pick a game for everyone!</h1>
+            <p className="lede">Pick one and everyone at the table follows along.</p>
           </div>
-        </article>
-      ))}
+          <RoomCode code={room.code} compact />
+        </header>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <div className="game-grid">
+          {GAMES.map((game, index) => {
+            const look = CARD[game.id]
+            const current = room.selectedGameId === game.id
+            return (
+              <article
+                key={game.id}
+                className={`game-card game-card--${look.theme}${current ? ' is-current' : ''}`}
+                style={{ '--i': index }}
+              >
+                <div className="game-card-art">
+                  <Bot kind={look.mascot} color={look.color} delay={index * 0.5} />
+                </div>
+                <div className="game-card-copy">
+                  <p className="game-card-num">
+                    0{index + 1}
+                    {current ? <span className="badge badge--host">Current</span> : null}
+                  </p>
+                  <h2>{game.title}</h2>
+                  <p className="game-card-desc">{game.description}</p>
+                  <div className="game-card-foot">
+                    <span className="chip">
+                      <Users size={13} aria-hidden="true" /> {look.players}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => choose(game.id)}
+                      disabled={pending !== null}
+                    >
+                      <Play size={14} aria-hidden="true" />
+                      {pending === game.id ? 'Selecting…' : 'Select'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
     </Shell>
   )
 }

@@ -1,4 +1,5 @@
 import { Navigate, useParams } from 'react-router-dom'
+import LoadingScreen from '../components/LoadingScreen.jsx'
 import { useGame } from '../context/GameContext.jsx'
 import { GAME_SCREENS } from '../games/index.js'
 import { getGameById } from '../data/games.js'
@@ -11,7 +12,7 @@ export default function GamePlay() {
 
   // After a reload, wait for the saved seat to load before deciding to redirect.
   if (restoring) {
-    return null
+    return <LoadingScreen label="Loading the game" />
   }
 
   if (!inRoom) {

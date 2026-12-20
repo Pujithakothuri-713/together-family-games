@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
 import Button from '../../components/Button.jsx'
-import Picture from '../../components/Picture.jsx'
-import Shell from '../../components/Shell.jsx'
+import Confetti from '../../components/Confetti.jsx'
+import GameStage from '../../components/GameStage.jsx'
+import Scoreboard from '../../components/Scoreboard.jsx'
 import { getGameById } from '../../data/games.js'
 import { useGame } from '../../hooks/useGame.js'
 import { serverNow } from '../../services/api.js'
@@ -11,6 +10,12 @@ import { serverNow } from '../../services/api.js'
 const SUPPORTED_GAME_ID = 'guess-who-did-it'
 /** Backend phases in which a Guess Who Did It? round is in progress (LOBBY is not one). */
 const ROUND_PHASES = new Set(['SUBMIT', 'VOTE', 'REVEAL'])
+const PHASE_STEPS = [
+  { key: 'LOBBY', label: 'Ready' },
+  { key: 'SUBMIT', label: 'Confess' },
+  { key: 'VOTE', label: 'Guess' },
+  { key: 'REVEAL', label: 'Reveal' },
+]
 
 function formatTimeLeft(ms) {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000))
@@ -19,7 +24,7 @@ function formatTimeLeft(ms) {
   return `${minutes}:${seconds}`
 }
 
-export default function GameScreen({ gameId, art }) {
+export default function GameScreen({ gameId }) {
   const game = getGameById(gameId)
   const {
     isHost,
@@ -132,199 +137,218 @@ export default function GameScreen({ gameId, art }) {
   // True only once a round is running. In LOBBY the rules and the start/waiting panel show instead.
   const isGuessGame = supported && ROUND_PHASES.has(room.phase)
 
+  const mood =
+    room.phase === 'REVEAL' && isGuessGame
+      ? 'happy'
+      : (room.phase === 'SUBMIT' && hasSubmittedConfession) || (room.phase === 'VOTE' && hasSubmittedGuesses)
+        ? 'happy'
+        : room.phase === 'VOTE'
+          ? 'think'
+          : 'idle'
+  const timeLeft = room.voteEndsAt !== null ? room.voteEndsAt - now : null
+
   return (
-    <Shell>
-      <Link className="back-link" to={backTo}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {isHost ? 'All games' : 'Lobby'}
-      </Link>
-      <section className="game-layout">
-        <div>
-          <p className="kicker">
-            {isGuessGame ? `Phase: ${room.phase}` : 'How to play'}
-          </p>
-          <h1>{game.title}</h1>
-          {isGuessGame ? null : <p className="lede">{game.description}</p>}
-
-          {!isGuessGame ? (
-            <>
-              <ol className="steps">
-                {game.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-              {supported ? (
-                room.phase === 'LOBBY' && isHost ? (
-                  <div className="form-actions">
-                    <Button onClick={() => runAction(startGame)} disabled={loading}>
-                      {loading ? 'Starting…' : 'Start confession round'}
-                    </Button>
-                    <Button to="/lobby" variant="ghost">
-                      Open lobby
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="ready-panel" role="status">
-                    <p>Waiting for the host to start the confession round.</p>
-                    <Button to="/lobby" variant="ghost">
-                      Open lobby
-                    </Button>
-                  </div>
-                )
-              ) : (
-                <div className="ready-panel" role="status">
-                  <p>
-                    {gameId === SUPPORTED_GAME_ID
-                      ? 'This room is set up for a different game. The host can switch games between rounds.'
-                      : 'This game is not connected to the backend yet.'}
-                  </p>
-                  <Button to="/lobby" variant="ghost">
-                    Open lobby
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : null}
-
-          {isGuessGame && room.phase === 'SUBMIT' ? (
-            <section className="ready-panel">
-              <p className="lede">Submit a true story without sharing its author yet.</p>
-              <p className="note">
-                {room.players.length} players · {room.confessionCount} confessions submitted
+    <GameStage
+      game={game}
+      mascot="detective"
+      mascotColor={5}
+      mood={mood}
+      theme="mustard"
+      phases={PHASE_STEPS}
+      phase={isGuessGame ? room.phase : 'LOBBY'}
+      backTo={backTo}
+      backLabel={isHost ? 'All games' : 'Lobby'}
+    >
+      {!isGuessGame ? (
+        <>
+          <p className="lede">{game.description}</p>
+          <ol className="steps">
+            {game.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          {supported ? (
+            room.phase === 'LOBBY' && isHost ? (
+              <div className="form-actions">
+                <Button onClick={() => runAction(startGame)} disabled={loading} size="lg">
+                  {loading ? 'Starting…' : '▶ Start confession round'}
+                </Button>
+                <Button to="/lobby" variant="ghost">
+                  Open lobby
+                </Button>
+              </div>
+            ) : (
+              <div className="status-card" role="status">
+                <p>Waiting for the host to start the confession round.</p>
+                <Button to="/lobby" variant="ghost" size="sm">
+                  Open lobby
+                </Button>
+              </div>
+            )
+          ) : (
+            <div className="status-card" role="status">
+              <p>
+                {gameId === SUPPORTED_GAME_ID
+                  ? 'This room is set up for a different game. The host can switch games between rounds.'
+                  : 'This game is not connected to the backend yet.'}
               </p>
-              <p className="note">
-                Players: {room.players.map((player) => player.name).join(', ')}
+              <Button to="/lobby" variant="ghost" size="sm">
+                Open lobby
+              </Button>
+            </div>
+          )}
+        </>
+      ) : null}
+
+      {isGuessGame && room.phase === 'SUBMIT' ? (
+        <section>
+          <h2>Write a secret truth</h2>
+          <p className="lede">Submit a true story about you. Nobody sees who wrote it until the reveal.</p>
+          <div className="chip-row">
+            <span className="chip">{room.players.length} players</span>
+            <span className="chip chip--accent">{room.confessionCount} confessions in</span>
+          </div>
+          <p className="note">Players: {room.players.map((player) => player.name).join(', ')}</p>
+          {hasSubmittedConfession ? (
+            <p className="status-card status-card--done" role="status">
+              Your confession was submitted. Waiting for the next phase.
+            </p>
+          ) : (
+            <form onSubmit={onSubmitConfession}>
+              <div className="field">
+                <label htmlFor="confession">Your confession</label>
+                <textarea
+                  id="confession"
+                  value={confessionText}
+                  onChange={(event) => setConfessionText(event.target.value)}
+                  rows={4}
+                  required
+                  placeholder="I once ate a whole cake by myself…"
+                />
+              </div>
+              <div className="form-actions">
+                <Button type="submit" disabled={loading}>
+                  {loading ? 'Submitting…' : 'Submit confession'}
+                </Button>
+              </div>
+            </form>
+          )}
+          {isHost ? (
+            <div className="host-bar">
+              <span className="pixel-label">Host</span>
+              <Button onClick={() => runAction(startVoting)} disabled={loading} variant="teal">
+                {loading ? 'Starting voting…' : 'Start voting'}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {isGuessGame && room.phase === 'VOTE' ? (
+        <section>
+          <div className="section-head">
+            <h2>Who did it?</h2>
+            {timeLeft !== null ? (
+              <p className={timeLeft < 15000 ? 'timer timer--low' : 'timer'} role="timer">
+                {votingClosed ? 'Time up' : formatTimeLeft(timeLeft)}
               </p>
-              {hasSubmittedConfession ? (
-                <p role="status">Your confession was submitted. Waiting for the next phase.</p>
-              ) : (
-                <form onSubmit={onSubmitConfession}>
-                  <div className="field">
-                    <label htmlFor="confession">Your confession</label>
-                    <textarea
-                      id="confession"
-                      value={confessionText}
-                      onChange={(event) => setConfessionText(event.target.value)}
-                      rows={4}
-                      required
-                    />
-                  </div>
-                  <div className="form-actions">
-                    <Button type="submit" disabled={loading}>
-                      {loading ? 'Submitting…' : 'Submit confession'}
-                    </Button>
-                  </div>
-                </form>
-              )}
-              {isHost ? (
-                <div className="form-actions">
-                  <Button onClick={() => runAction(startVoting)} disabled={loading}>
-                    {loading ? 'Starting voting…' : 'Start voting'}
-                  </Button>
+            ) : null}
+          </div>
+          <p className="lede">Read each story and choose who you think wrote it.</p>
+          {hasSubmittedGuesses ? (
+            <p className="status-card status-card--done" role="status">
+              Your guesses were submitted. Waiting for the reveal.
+            </p>
+          ) : votingClosed ? (
+            <p className="status-card" role="status">Voting has closed.</p>
+          ) : (
+            <form onSubmit={onSubmitGuesses}>
+              {room.confessions.map((confession, index) => (
+                <div className="clue-card" key={confession.id}>
+                  <label htmlFor={`guess-${confession.id}`}>
+                    <span className="clue-num">#{index + 1}</span>
+                    <span className="clue-text">“{confession.text}”</span>
+                  </label>
+                  {isMine(confession) ? (
+                    <p className="badge">This one is yours</p>
+                  ) : (
+                    <select
+                      id={`guess-${confession.id}`}
+                      value={guesses[confession.id] ?? ''}
+                      onChange={(event) =>
+                        setGuesses((current) => ({
+                          ...current,
+                          [confession.id]: event.target.value,
+                        }))
+                      }
+                    >
+                      <option value="">Choose a player</option>
+                      {otherPlayers.map((player) => (
+                        <option key={player.playerId} value={player.playerId}>
+                          {player.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          {isGuessGame && room.phase === 'VOTE' ? (
-            <section className="ready-panel">
-              <p className="lede">Read each story and choose who you think wrote it.</p>
-              {room.voteEndsAt !== null ? (
-                <p className="note" role="timer">
-                  {votingClosed
-                    ? 'Voting has closed.'
-                    : `Time left: ${formatTimeLeft(room.voteEndsAt - now)}`}
-                </p>
-              ) : null}
-              {hasSubmittedGuesses ? (
-                <p role="status">Your guesses were submitted. Waiting for the reveal.</p>
-              ) : votingClosed ? null : (
-                <form onSubmit={onSubmitGuesses}>
-                  {room.confessions.map((confession, index) => (
-                    <div className="field" key={confession.id}>
-                      <label htmlFor={`guess-${confession.id}`}>
-                        Confession {index + 1}: {confession.text}
-                      </label>
-                      {isMine(confession) ? (
-                        <p className="note">This one is yours.</p>
-                      ) : (
-                        <select
-                          id={`guess-${confession.id}`}
-                          value={guesses[confession.id] ?? ''}
-                          onChange={(event) =>
-                            setGuesses((current) => ({
-                              ...current,
-                              [confession.id]: event.target.value,
-                            }))
-                          }
-                        >
-                          <option value="">Choose a player</option>
-                          {otherPlayers.map((player) => (
-                            <option key={player.playerId} value={player.playerId}>
-                              {player.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  ))}
-                  <div className="form-actions">
-                    <Button type="submit" disabled={loading}>
-                      {loading ? 'Submitting…' : 'Submit guesses'}
-                    </Button>
-                  </div>
-                </form>
-              )}
-              {isHost ? (
-                <div className="form-actions">
-                  <Button onClick={() => runAction(revealAndScore)} disabled={loading}>
-                    {loading ? 'Revealing…' : 'Reveal and score'}
-                  </Button>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          {isGuessGame && room.phase === 'REVEAL' ? (
-            <section className="ready-panel">
-              <h2>Confessions revealed</h2>
-              {room.confessions.map((confession) => (
-                <article className="ready-panel" key={confession.id}>
-                  <p>{confession.text}</p>
-                  <p><strong>Written by:</strong> {confession.author || nameOf(confession.authorId)}</p>
-                  <ul>
-                    {Object.entries(room.guesses ?? {}).map(([voterId, voterGuesses]) => (
-                      <li key={voterId}>
-                        {nameOf(voterId)} guessed{' '}
-                        {voterGuesses[confession.id] ? nameOf(voterGuesses[confession.id]) : 'no one'}
-                      </li>
-                    ))}
-                  </ul>
-                </article>
               ))}
-              <h2>Scores</h2>
-              <ul>
-                {room.players.map((player) => (
-                  <li key={player.playerId}>
-                    {player.name}: {player.score} points
-                  </li>
-                ))}
-              </ul>
-              {isHost ? (
-                <div className="form-actions">
-                  <Button onClick={onPlayAgain} disabled={loading}>
-                    {loading ? 'Resetting…' : 'Play again'}
-                  </Button>
-                </div>
-              ) : null}
-            </section>
+              <div className="form-actions">
+                <Button type="submit" disabled={loading}>
+                  {loading ? 'Submitting…' : 'Submit guesses'}
+                </Button>
+              </div>
+            </form>
+          )}
+          {isHost ? (
+            <div className="host-bar">
+              <span className="pixel-label">Host</span>
+              <Button onClick={() => runAction(revealAndScore)} disabled={loading} variant="teal">
+                {loading ? 'Revealing…' : 'Reveal and score'}
+              </Button>
+            </div>
           ) : null}
+        </section>
+      ) : null}
 
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {syncError ? <p className="note" role="status">{syncError}</p> : null}
-        </div>
-        <Picture src={art} alt={game.alt} />
-      </section>
-    </Shell>
+      {isGuessGame && room.phase === 'REVEAL' ? (
+        <section>
+          <Confetti key={room.round} />
+          <h2 className="reveal-title">Confessions revealed!</h2>
+          <div className="reveal-grid">
+            {room.confessions.map((confession) => (
+              <article className="reveal-card" key={confession.id}>
+                <p className="clue-text">“{confession.text}”</p>
+                <p className="reveal-answer">
+                  Written by <strong>{confession.author || nameOf(confession.authorId)}</strong>
+                </p>
+                <ul className="guess-list">
+                  {Object.entries(room.guesses ?? {}).map(([voterId, voterGuesses]) => {
+                    const guessed = voterGuesses[confession.id]
+                    const right = guessed && guessed === confession.authorId
+                    return (
+                      <li key={voterId} className={right ? 'is-right' : ''}>
+                        {nameOf(voterId)} guessed {guessed ? nameOf(guessed) : 'no one'}
+                        {right ? <span className="tick" aria-label="correct"> ✓</span> : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </article>
+            ))}
+          </div>
+          <Scoreboard players={room.players} notes={{ [room.hostId]: 'host' }} />
+          {isHost ? (
+            <div className="form-actions">
+              <Button onClick={onPlayAgain} disabled={loading} size="lg">
+                {loading ? 'Resetting…' : '↻ Play again'}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {syncError ? <p className="note" role="status">{syncError}</p> : null}
+    </GameStage>
   )
 }

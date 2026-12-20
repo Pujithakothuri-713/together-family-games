@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import Bot from '../components/Bot.jsx'
 import Button from '../components/Button.jsx'
-import Picture from '../components/Picture.jsx'
 import Shell from '../components/Shell.jsx'
 import TextField from '../components/TextField.jsx'
 import { useGame } from '../hooks/useGame.js'
 import { validateNickname, validateRoomCode } from '../utils/validation.js'
-import joinArt from '../assets/illustrations/join.svg'
 
 export default function JoinRoom() {
   const navigate = useNavigate()
@@ -44,15 +43,16 @@ export default function JoinRoom() {
     }
   }
 
+  const codeReady = code.trim().length >= 4
+  const mood = formError ? 'sad' : codeReady ? 'happy' : 'idle'
+
   return (
     <Shell>
-      <section className="form-layout">
-        <div>
-          <p className="kicker">Join a room</p>
+      <section className="form-screen">
+        <div className="panel form-card">
+          <p className="pixel-label">Join a room</p>
           <h1>Take the empty chair.</h1>
-          <p className="lede">
-            Enter the code from your host and the name you want at the table.
-          </p>
+          <p className="lede">Enter the code from your host and the name you want at the table.</p>
           <form onSubmit={onSubmit} noValidate>
             <TextField
               id="room-code"
@@ -64,6 +64,7 @@ export default function JoinRoom() {
               autoComplete="off"
               maxLength={8}
               placeholder="FAMLY7"
+              className="code-input"
             />
             <TextField
               id="join-nickname"
@@ -81,7 +82,7 @@ export default function JoinRoom() {
               </p>
             ) : null}
             <div className="form-actions">
-              <Button type="submit" disabled={loading}>
+              <Button type="submit" variant="teal" disabled={loading}>
                 {loading ? 'Joining…' : 'Join room'}
               </Button>
               <Button to="/choose" variant="ghost">
@@ -90,7 +91,13 @@ export default function JoinRoom() {
             </div>
           </form>
         </div>
-        <Picture src={joinArt} alt="A person holding a room-code card under a mustard lamp" />
+        <div className="form-art" aria-hidden="true">
+          <p className="name-plate">
+            <span className="hud-key">Room</span> {code.trim() || '____'}
+          </p>
+          <Bot kind="player" mood={mood} color={1} />
+          <div className="landing-floor" />
+        </div>
       </section>
     </Shell>
   )

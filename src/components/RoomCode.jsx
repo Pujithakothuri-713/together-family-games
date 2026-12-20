@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import Button from './Button.jsx'
 
-export default function RoomCode({ code }) {
+export default function RoomCode({ code, compact = false }) {
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState('')
 
@@ -19,16 +18,22 @@ export default function RoomCode({ code }) {
   }
 
   return (
-    <div>
-      <p className="kicker">Room code</p>
+    <div className={compact ? 'room-code room-code--compact' : 'room-code'}>
+      <p className="pixel-label">Room code</p>
       <div className="code-block">
         <p className="code-value" aria-live="polite">
-          {code}
+          {String(code ?? '')
+            .split('')
+            .map((char, index) => (
+              <span key={index} style={{ '--i': index }}>
+                {char}
+              </span>
+            ))}
         </p>
-        <Button variant="ghost" onClick={copyCode}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={copyCode}>
           {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
           {copied ? 'Copied' : 'Copy'}
-        </Button>
+        </button>
       </div>
       {copyError ? (
         <p className="field-error" role="alert">

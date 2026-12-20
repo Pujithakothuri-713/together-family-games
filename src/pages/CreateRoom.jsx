@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import Bot from '../components/Bot.jsx'
 import Button from '../components/Button.jsx'
-import Picture from '../components/Picture.jsx'
 import Shell from '../components/Shell.jsx'
 import TextField from '../components/TextField.jsx'
 import { useGame } from '../hooks/useGame.js'
-import nicknameArt from '../assets/illustrations/nickname.svg'
 
 export default function CreateRoom() {
   const navigate = useNavigate()
@@ -32,11 +31,13 @@ export default function CreateRoom() {
     }
   }
 
+  const typed = nickname.trim()
+
   return (
     <Shell>
-      <section className="form-layout">
-        <div>
-          <p className="kicker">Create a room</p>
+      <section className="form-screen">
+        <div className="panel form-card">
+          <p className="pixel-label">Create a room</p>
           <h1>What should we call you?</h1>
           <p className="lede">
             You will host this table. Share the room code with everyone you want to invite.
@@ -62,7 +63,13 @@ export default function CreateRoom() {
             </div>
           </form>
         </div>
-        <Picture src={nicknameArt} alt="A folded place card, a teal pen, and a mustard mug" />
+        <div className="form-art" aria-hidden="true">
+          <p className="name-plate">
+            <span className="hud-key">Host</span> {typed || '???'}
+          </p>
+          <Bot kind={typed ? 'wave' : 'player'} mood={loading || typed ? 'happy' : 'idle'} host color={0} />
+          <div className="landing-floor" />
+        </div>
       </section>
     </Shell>
   )
