@@ -1,6 +1,9 @@
 const API_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
 // SUBMIT/VOTE: Guess Who Did It?  QUESTIONS/ANSWER: Who Knows Me Better?  CLUE/VOTE: Imposter
-const PHASES = new Set(['LOBBY', 'SUBMIT', 'VOTE', 'QUESTIONS', 'ANSWER', 'CLUE', 'REVEAL'])
+// UPLOAD/GUESS: Who Is That?
+const PHASES = new Set([
+  'LOBBY', 'SUBMIT', 'VOTE', 'QUESTIONS', 'ANSWER', 'CLUE', 'UPLOAD', 'GUESS', 'REVEAL',
+])
 /** Extra attempts when the backend reports a concurrent write (409 CONFLICT_RETRY). */
 const CONFLICT_RETRIES = 2
 
@@ -128,6 +131,27 @@ function sanitizeRoom(value) {
     isReveal && typeof imp.accusedPlayerId === 'string' ? imp.accusedPlayerId : null
   safeRoom.imposterCaught = isReveal && typeof imp.imposterCaught === 'boolean' ? imp.imposterCaught : null
   safeRoom.imposterVotes = isReveal ? stringMap(imp.imposterVotes) : {}
+
+  // Who Is That?: answerName and everyone's guesses only in REVEAL.
+  safeRoom.photos = Array.isArray(room.photos)
+    ? room.photos
+        .filter((photo) => photo && typeof photo.id === 'string' && typeof photo.imageUrl === 'string')
+        .map((photo) => ({
+          id: photo.id,
+          imageUrl: photo.imageUrl,
+          options: stringList(photo.options),
+          answerName: isReveal && typeof photo.answerName === 'string' ? photo.answerName : null,
+        }))
+    : []
+  safeRoom.photosCount = typeof room.photosCount === 'number' ? room.photosCount : safeRoom.photos.length
+  safeRoom.photoGuessedPlayerIds = stringList(room.photoGuessedPlayerIds)
+  safeRoom.myPhotoGuesses = stringMap(room.myPhotoGuesses)
+  safeRoom.photoGuesses = {}
+  if (isReveal && room.photoGuesses && typeof room.photoGuesses === 'object') {
+    for (const [guesserId, guesses] of Object.entries(room.photoGuesses)) {
+      safeRoom.photoGuesses[guesserId] = stringMap(guesses)
+    }
+  }
 
   if (isReveal && room.answers && typeof room.answers === 'object') {
     safeRoom.answers = {}
@@ -322,6 +346,65 @@ export function submitImposterVote(roomCode, playerToken, targetPlayerId) {
 /** Imposter: host moves VOTE → REVEAL and scores. */
 export function revealImposter(roomCode, playerToken) {
   return postRoomAction('revealImposter', { roomCode, playerToken })
+}
+
+/** Who Is That?: host moves LOBBY → UPLOAD. */
+export function startWhoIsThat(roomCode, playerToken) {
+  return postRoomAction('startWhoIsThat', { roomCode, playerToken })
+}
+
+/**
+ * Who Is That?: upload one image for the host. Asks the backend for a pre-signed S3 URL
+ * (getUploadUrl), PUTs the file there, and returns the viewUrl to pass to addPhoto.
+ */
+export async function uploadPhoto(roomCode, playerToken, blob) {
+  const data = await postAction('getUploadUrl', { roomCode, playerToken, contentType: blob.type })
+  if (typeof data.uploadUrl !== 'string' || typeof data.viewUrl !== 'string') {
+    throw new Error('The game API did not return an upload URL.')
+  }
+
+  let response
+  try {
+    response = await fetch(data.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': blob.type },
+      body: blob,
+    })
+  } catch (error) {
+    throw new Error('Could not upload the photo. Check your connection and try again.', {
+      cause: error,
+    })
+  }
+  if (!response.ok) {
+    throw new Error(`The photo upload failed (HTTP ${response.status}).`)
+  }
+  return data.viewUrl
+}
+
+/** Who Is That?: host adds an uploaded photo with the right name and optional choices. */
+export function addPhoto(roomCode, playerToken, imageUrl, answerName, options) {
+  return postRoomAction('addPhoto', {
+    roomCode,
+    playerToken,
+    imageUrl,
+    answerName,
+    ...(options && options.length > 0 ? { options } : {}),
+  })
+}
+
+/** Who Is That?: host moves UPLOAD → GUESS (needs at least one photo). */
+export function startPhotoGuess(roomCode, playerToken) {
+  return postRoomAction('startPhotoGuess', { roomCode, playerToken })
+}
+
+/** Who Is That?: a non-host player submits { [photoId]: answerString }. */
+export function submitPhotoGuesses(roomCode, playerToken, guesses) {
+  return postRoomAction('submitPhotoGuesses', { roomCode, playerToken, guesses })
+}
+
+/** Who Is That?: host moves GUESS → REVEAL and scores (+10 per correct name). */
+export function revealWhoIsThat(roomCode, playerToken) {
+  return postRoomAction('revealWhoIsThat', { roomCode, playerToken })
 }
 
 export function revealAndScore(roomCode, playerToken) {

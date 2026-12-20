@@ -60,8 +60,7 @@ export default function GameSelect() {
         <p className="kicker">Host</p>
         <h1>Pick a game for everyone!</h1>
         <p className="lede">
-          Guess Who Did It?, Who Knows Me Better? and Imposter are ready to play. Who Is That? is
-          available to preview, but its rounds are not connected yet.
+          All four games are ready to play. Pick one, and everyone at the table follows along.
         </p>
         <RoomCode code={room.code} />
         {error ? <p className="form-error" role="alert">{error}</p> : null}

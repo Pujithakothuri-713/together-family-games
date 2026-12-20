@@ -1,24 +1,30 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  addPhoto as addPhotoRequest,
   createRoom as createRoomRequest,
   getRoom as getRoomRequest,
   joinRoom as joinRoomRequest,
   resetRoom as resetRoomRequest,
   revealAndScore as revealAndScoreRequest,
   revealImposter as revealImposterRequest,
+  revealWhoIsThat as revealWhoIsThatRequest,
   revealKnowsMe as revealKnowsMeRequest,
   setSpotlight as setSpotlightRequest,
   startGame as startGameRequest,
   startImposter as startImposterRequest,
   startImposterVote as startImposterVoteRequest,
+  startPhotoGuess as startPhotoGuessRequest,
+  startWhoIsThat as startWhoIsThatRequest,
   startQuestions as startQuestionsRequest,
   startVoting as startVotingRequest,
   submitAnswers as submitAnswersRequest,
   submitClue as submitClueRequest,
   submitImposterVote as submitImposterVoteRequest,
+  submitPhotoGuesses as submitPhotoGuessesRequest,
   submitConfession as submitConfessionRequest,
   submitGuesses as submitGuessesRequest,
   submitQuestions as submitQuestionsRequest,
+  uploadPhoto as uploadPhotoRequest,
 } from '../services/api.js'
 import { getGameById, getGameByType } from '../data/games.js'
 import { validateNickname, validateRoomCode } from '../utils/validation.js'
@@ -61,6 +67,11 @@ const emptyRoom = {
   accusedPlayerId: null,
   imposterCaught: null,
   imposterVotes: {},
+  photos: [],
+  photosCount: 0,
+  photoGuessedPlayerIds: [],
+  myPhotoGuesses: {},
+  photoGuesses: {},
   isMock: false,
 }
 
@@ -380,6 +391,29 @@ export function GameProvider({ children }) {
     await runRoomAction(() => revealImposterRequest(room.code, playerToken))
   }
 
+  async function startWhoIsThat() {
+    await runRoomAction(() => startWhoIsThatRequest(room.code, playerToken))
+  }
+
+  /** Who Is That?: upload the image to S3, then register it with its answer. Returns imageUrl. */
+  async function addPhoto(blob, answerName, options) {
+    const imageUrl = await uploadPhotoRequest(room.code, playerToken, blob)
+    await runRoomAction(() => addPhotoRequest(room.code, playerToken, imageUrl, answerName, options))
+    return imageUrl
+  }
+
+  async function startPhotoGuess() {
+    await runRoomAction(() => startPhotoGuessRequest(room.code, playerToken))
+  }
+
+  async function submitPhotoGuesses(guesses) {
+    await runRoomAction(() => submitPhotoGuessesRequest(room.code, playerToken, guesses))
+  }
+
+  async function revealWhoIsThat() {
+    await runRoomAction(() => revealWhoIsThatRequest(room.code, playerToken))
+  }
+
   async function revealAndScore() {
     await runRoomAction(() => revealAndScoreRequest(room.code, playerToken))
   }
@@ -420,6 +454,11 @@ export function GameProvider({ children }) {
       startImposterVote,
       submitImposterVote,
       revealImposter,
+      startWhoIsThat,
+      addPhoto,
+      startPhotoGuess,
+      submitPhotoGuesses,
+      revealWhoIsThat,
       revealAndScore,
       resetRoom,
       leaveRoom,

@@ -33,15 +33,15 @@ export const GAMES = [
   },
   {
     id: 'who-is-that',
-    gameType: null,
+    gameType: 'WHO_IS_THAT',
     title: 'Who Is That?',
     description: 'Players try to name family members from old photographs.',
     art: 'game-photo.svg',
     alt: 'Two vintage photo frames and a small magnifying glass',
     steps: [
-      'The host brings an old family photograph.',
-      'Everyone studies the faces.',
-      'Name who is in the picture before the reveal.',
+      'The host uploads old family photos and tags who is in each one.',
+      'Everyone studies the faces and names who they think it is.',
+      'The reveal shows the answers. Each correct name scores 10 points.',
     ],
   },
   {
